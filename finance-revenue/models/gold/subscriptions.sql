@@ -15,7 +15,15 @@ WITH windows AS (
     j,
     (@as_of_date::DATE - (3 * (j + 1)) * INTERVAL '1 month')::DATE AS window_open,
     (@as_of_date::DATE - (3 * j) * INTERVAL '1 month')::DATE AS window_close
-  FROM generate_series(0, 6) AS j
+  FROM (
+    SELECT DENSE_RANK() OVER (ORDER BY m DESC) - 1 AS j
+    FROM (
+      SELECT DISTINCT DATE_TRUNC('month', invoice_date)::DATE AS m
+      FROM fin_silver.invoices
+      WHERE invoice_date <= @as_of_date::DATE
+    ) AS mm
+  ) AS jj
+  WHERE j <= 6
 )
 SELECT
   s.subscription_id, -- Subscription identifier

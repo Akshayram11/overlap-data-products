@@ -86,6 +86,32 @@ test_monthly_summary_final_month_matches_as_of_churn:
         - {order_id: 1, customer_id: 1, order_date: '2026-11-20', order_month: '2026-11-01', is_test: false, gross_amount_dollars: 100.00, refunded_amount_dollars: 10.00, net_revenue_dollars: 90.00}
         - {order_id: 2, customer_id: 2, order_date: '2025-01-10', order_month: '2025-01-01', is_test: false, gross_amount_dollars: 40.00, refunded_amount_dollars: 0.00, net_revenue_dollars: 40.00}
         - {order_id: 3, customer_id: 50, order_date: '2025-01-11', order_month: '2025-01-01', is_test: true, gross_amount_dollars: 70.00, refunded_amount_dollars: 0.00, net_revenue_dollars: 70.00}
+    sales_silver.orders:
+      rows:
+        - {order_id: 9001, customer_id: 999, order_date: '2025-01-15'}
+        - {order_id: 9002, customer_id: 999, order_date: '2025-02-15'}
+        - {order_id: 9003, customer_id: 999, order_date: '2025-03-15'}
+        - {order_id: 9004, customer_id: 999, order_date: '2025-04-15'}
+        - {order_id: 9005, customer_id: 999, order_date: '2025-05-15'}
+        - {order_id: 9006, customer_id: 999, order_date: '2025-06-15'}
+        - {order_id: 9007, customer_id: 999, order_date: '2025-07-15'}
+        - {order_id: 9008, customer_id: 999, order_date: '2025-08-15'}
+        - {order_id: 9009, customer_id: 999, order_date: '2025-09-15'}
+        - {order_id: 9010, customer_id: 999, order_date: '2025-10-15'}
+        - {order_id: 9011, customer_id: 999, order_date: '2025-11-15'}
+        - {order_id: 9012, customer_id: 999, order_date: '2025-12-15'}
+        - {order_id: 9013, customer_id: 999, order_date: '2026-01-15'}
+        - {order_id: 9014, customer_id: 999, order_date: '2026-02-15'}
+        - {order_id: 9015, customer_id: 999, order_date: '2026-03-15'}
+        - {order_id: 9016, customer_id: 999, order_date: '2026-04-15'}
+        - {order_id: 9017, customer_id: 999, order_date: '2026-05-15'}
+        - {order_id: 9018, customer_id: 999, order_date: '2026-06-15'}
+        - {order_id: 9019, customer_id: 999, order_date: '2026-07-15'}
+        - {order_id: 9020, customer_id: 999, order_date: '2026-08-15'}
+        - {order_id: 9021, customer_id: 999, order_date: '2026-09-15'}
+        - {order_id: 9022, customer_id: 999, order_date: '2026-10-15'}
+        - {order_id: 9023, customer_id: 999, order_date: '2026-11-15'}
+        - {order_id: 9024, customer_id: 999, order_date: '2026-12-01'}
   outputs:
     query:
       rows:

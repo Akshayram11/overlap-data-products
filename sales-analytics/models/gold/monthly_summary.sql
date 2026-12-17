@@ -46,11 +46,12 @@ WITH months AS (
       (m + INTERVAL '1 month' - INTERVAL '1 day')::DATE,
       CAST(@as_of_date AS DATE)
     ) AS period_end
-  FROM generate_series(
-    DATE '2025-01-01',
-    date_trunc('month', CAST(@as_of_date AS DATE)),
-    INTERVAL '1 month'
-  ) AS g(m)
+  FROM (
+    SELECT DISTINCT date_trunc('month', order_date)::DATE AS m
+    FROM sales_silver.orders
+    WHERE order_date >= DATE '2025-01-01'
+      AND order_date <= CAST(@as_of_date AS DATE)
+  ) AS g
 ),
 buyers AS (
   SELECT customer_id, first_order_date::DATE AS first_order_date

@@ -14,7 +14,15 @@ WITH windows AS (
     j,
     (@as_of_date::DATE - (3 * (j + 1)) * INTERVAL '1 month')::DATE AS period_open,
     (@as_of_date::DATE - (3 * j) * INTERVAL '1 month')::DATE AS period_end
-  FROM generate_series(0, 6) AS j
+  FROM (
+    SELECT DENSE_RANK() OVER (ORDER BY m DESC) - 1 AS j
+    FROM (
+      SELECT DISTINCT DATE_TRUNC('month', invoice_date)::DATE AS m
+      FROM fin_silver.invoices
+      WHERE invoice_date <= @as_of_date::DATE
+    ) AS mm
+  ) AS jj
+  WHERE j <= 6
 ),
 subs AS (
   SELECT subscription_id, subscription_mrr_cents AS mrr_cents, start_date::DATE AS start_date, end_date::DATE AS end_date

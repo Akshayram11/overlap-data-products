@@ -11,9 +11,13 @@ MODEL (
 
 WITH months AS (
   SELECT
-    m::DATE AS month_start,
+    m AS month_start,
     LEAST((m + INTERVAL '1 month' - INTERVAL '1 day')::DATE, @as_of_date::DATE) AS month_end
-  FROM generate_series(DATE '2025-01-01', @as_of_date::DATE, INTERVAL '1 month') AS m
+  FROM (
+    SELECT DISTINCT DATE_TRUNC('month', invoice_date)::DATE AS m
+    FROM fin_silver.invoices
+    WHERE invoice_date >= DATE '2025-01-01' AND invoice_date <= @as_of_date::DATE
+  ) AS g
 ),
 subs AS (
   SELECT subscription_id, subscription_mrr_cents AS mrr_cents, start_date::DATE AS start_date, end_date::DATE AS end_date

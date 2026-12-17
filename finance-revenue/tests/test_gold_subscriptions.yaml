@@ -13,6 +13,20 @@ test_subscription_status_and_churn_window:
         - {subscription_id: 1, account_id: 10, plan: pro, mrr_cents: 19900, start_date: '2025-02-01', end_date: null}
         - {subscription_id: 2, account_id: 10, plan: basic, mrr_cents: 4900, start_date: '2025-02-01', end_date: '2026-10-15'}
         - {subscription_id: 3, account_id: 20, plan: enterprise, mrr_cents: 99900, start_date: '2025-02-01', end_date: '2026-06-10'}
+    fin_silver.invoices:
+      columns:
+        invoice_id: INT
+        account_id: INT
+        invoice_date: DATE
+        amount_cents: BIGINT
+      rows:
+        - {invoice_id: 900, account_id: 1, invoice_date: '2026-12-01', amount_cents: 100}
+        - {invoice_id: 901, account_id: 1, invoice_date: '2026-11-15', amount_cents: 100}
+        - {invoice_id: 902, account_id: 1, invoice_date: '2026-10-15', amount_cents: 100}
+        - {invoice_id: 903, account_id: 1, invoice_date: '2026-09-15', amount_cents: 100}
+        - {invoice_id: 904, account_id: 1, invoice_date: '2026-08-15', amount_cents: 100}
+        - {invoice_id: 905, account_id: 1, invoice_date: '2026-07-15', amount_cents: 100}
+        - {invoice_id: 906, account_id: 1, invoice_date: '2026-06-15', amount_cents: 100}
     fin_silver.accounts:
       rows:
         - {account_id: 10, legal_name: 'Account 10', billing_email: a@example.test, region: north, is_test: false, opened_at: '2025-02-01'}
