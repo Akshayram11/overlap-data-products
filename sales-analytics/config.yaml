@@ -190,7 +190,7 @@ before_all:
 deployment:
   engine: postgres
   repo:
-    url: https://github.com/Akshayram11/overlap-data-products.git
+    url: https://github.com/Akshayram11/overlap-data-products
     base_dir: overlap-data-products/sales-analytics
   compute: ai-compute
   run_as_user: akshaychametmdcio
