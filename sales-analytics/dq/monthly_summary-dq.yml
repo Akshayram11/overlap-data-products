@@ -1,0 +1,26 @@
+kind: dq
+name: sales_gold_monthly_summary_dq
+depends_on: sales_gold.monthly_summary
+expectations:
+  - expectation: expect_table_row_count_to_be_between
+    min_value: 24
+    max_value: 24
+    meta: {name: twenty_four_months, dimension: completeness, description: "2025-01 to 2026-12"}
+  - expectation: expect_column_values_to_be_unique
+    column: month_start
+    meta: {name: unique_month, dimension: uniqueness}
+  - expectation: expect_column_values_to_be_between
+    column: churn_rate
+    min_value: 0
+    max_value: 1
+    meta: {name: churn_rate_between_0_and_1, dimension: validity}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT m.month_start FROM sales_gold.monthly_summary m
+      CROSS JOIN (SELECT COUNT(*) AS n FROM sales_gold.customers WHERE is_churned) c
+      WHERE m.month_start = TIMESTAMP '2026-12-01'
+        AND m.churned_customers <> c.n
+    meta: {name: last_month_equals_official_churn, dimension: consistency, description: "The 2026-12 row equals churn as of 2026-12-01 in sales_gold.customers"}
+profiles:
+  - churn_rate
+  - net_revenue_dollars

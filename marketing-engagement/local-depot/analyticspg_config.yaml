@@ -1,0 +1,7 @@
+connection:
+  type: postgres
+  host: 127.0.0.1
+  port: 55432
+  user: postgres
+  database: marketing_dev
+  password: ""

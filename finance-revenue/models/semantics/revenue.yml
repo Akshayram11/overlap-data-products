@@ -1,0 +1,133 @@
+kind: semantic
+name: revenue
+depends_on: fin_gold.monthly_revenue
+description: >
+  Recognized revenue per paying account per invoice month: invoiced amount net of refunds, in CENTS.
+  Test accounts are excluded from every measure.
+
+ai_context:
+  instructions: >
+    Use for revenue questions (total revenue, revenue by month, quarter, year, region).
+    Revenue means recognized revenue = invoiced minus refunded, in CENTS (divide by 100 for dollars).
+    Payments (cash) are not used. Test accounts are excluded. Filter by revenue_year, revenue_quarter or revenue_month.
+  synonyms:
+    - recognized revenue
+    - net revenue
+    - billings net of refunds
+    - sales revenue
+  caveats:
+    - Amounts are in CENTS (divide by 100 for dollars); use revenue_dollars for a dollar view.
+    - Revenue is net of refunds and attributed to the invoice month.
+    - Test accounts are excluded.
+    - This is finance recognized revenue, which differs from sales bookings and marketing attributed revenue.
+  examples:
+    - description: total revenue in 2026
+      format: sql
+      query: |
+        SELECT MEASURE(revenue.revenue_cents) FROM revenue WHERE revenue.revenue_year = 2026;
+    - description: revenue by quarter
+      format: sql
+      query: |
+        SELECT revenue.revenue_quarter, MEASURE(revenue.revenue_cents) FROM revenue GROUP BY 1;
+
+dimensions:
+  - name: account_id
+    behavior:
+      type: identifier
+  - name: region
+    behavior:
+      type: categorical
+  - name: is_test
+  - name: invoiced_amount_cents
+    description: Gross invoiced amount in CENTS
+  - name: refunded_amount_cents
+    description: Refunded amount in CENTS
+  - name: net_revenue_cents
+    description: Recognized revenue in CENTS (invoiced minus refunded)
+  - name: revenue_year
+    description: Calendar year of the invoice month
+  - name: revenue_quarter
+    description: Calendar quarter of the invoice month, for example 2026-Q3
+  - name: revenue_month
+    description: First day of the invoice month
+    granularities:
+      - name: month
+        interval: 1 month
+      - name: quarter
+        interval: 3 month
+      - name: year
+        interval: 12 month
+
+measures:
+  - name: revenue_cents
+    type: sum
+    expression: "{revenue.net_revenue_cents}"
+    filters:
+      - "is_test = FALSE"
+    description: Recognized revenue in CENTS (invoiced minus refunded), test accounts excluded
+    behavior:
+      type: flow
+    ai_context:
+      synonyms:
+        - revenue
+        - recognized revenue
+        - total revenue
+      caveats:
+        - Amounts are in CENTS.
+        - Net of refunds.
+    terms:
+      - glossary.revenue
+
+  - name: revenue_dollars
+    type: number
+    expression: "{revenue.revenue_cents} / 100.0"
+    description: Recognized revenue in DOLLARS (revenue_cents divided by 100)
+
+  - name: invoiced_cents
+    type: sum
+    expression: "{revenue.invoiced_amount_cents}"
+    filters:
+      - "is_test = FALSE"
+    description: Gross invoiced amount in CENTS before refunds, test accounts excluded
+
+  - name: refunded_cents
+    type: sum
+    expression: "{revenue.refunded_amount_cents}"
+    filters:
+      - "is_test = FALSE"
+    description: Refunded amount in CENTS, test accounts excluded
+
+  - name: billed_accounts
+    type: count_distinct
+    expression: "{revenue.account_id}"
+    filters:
+      - "is_test = FALSE"
+    description: Paying accounts invoiced in the selected period
+
+  - name: average_revenue_per_account_cents
+    type: number
+    expression: "{revenue.revenue_cents} / NULLIF({revenue.billed_accounts}, 0)"
+    description: Average recognized revenue per invoiced paying account in CENTS (revenue_cents / billed_accounts)
+    ai_context:
+      synonyms:
+        - ARPA
+        - revenue per customer
+      caveats:
+        - In CENTS. Do not average pre-computed values across periods.
+
+segments:
+  - name: test_accounts
+    expression: "is_test = TRUE"
+    description: Internal test accounts (excluded from measures by default)
+
+joins:
+  - name: accounts
+    type: many_to_one
+    skip_for_bi: true
+    on: account_id
+
+tags:
+  - finance
+  - revenue
+terms:
+  - glossary.revenue

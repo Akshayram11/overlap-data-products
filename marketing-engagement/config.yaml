@@ -1,0 +1,238 @@
+# marketing-engagement: one of three overlapping test data products.
+# Customer = a marketing CONTACT (leads included). Churn here = LOGO churn (lapsed logins),
+# which is NOT the business's official churn. All source data is synthetic and is created
+# entirely by before_all below (idempotent, deterministic, no random()).
+name: marketing-engagement
+display_name: Marketing Engagement
+description: >
+  Synthetic marketing engagement data product. A Customer here is a marketing contact
+  (all 3,000 people, including leads who never bought). Tracks logins, campaign touches and
+  logo churn (contacts that logged in at least once but have no login in the last 60 days).
+  Logo churn is NOT the business's official (revenue) churn. Test contacts are NOT excluded.
+version: 1.0.0
+discoverable: true
+alignment: source_aligned
+domain: marketing
+tags:
+  - marketing
+  - engagement
+  - contacts
+  - campaigns
+  - logins
+  - logo-churn
+  - synthetic
+terms:
+  - glossary.customer
+  - glossary.engagement
+  - glossary.logo_churn
+  - glossary.campaign
+
+users:
+  - username: akshaychametmdcio
+    type: OWNER
+
+model_defaults:
+  dialect: postgres
+  start: '2025-01-01'
+  cron: '@daily'
+
+ignore_patterns:
+  - "*-deploy.yaml"
+  - "local-depot/**"
+  - ".vulcan/**"
+  - "scratch/**"
+
+# Gateways.
+#  default = the DataOS depot used by the deployed product.
+#  local   = local dev Postgres (trust auth, no password). Use: vulcan --gateway local ...
+# A depot gateway is resolved at config load (it reads $DATAOS_SECRET_DIR/<depot>_config.yaml),
+# so for local runs point DATAOS_SECRET_DIR at ./local-depot (a stub for the depot) and set
+# DATAOS_TENANT_ID to any value. See README.md and run-local.sh.
+# State tables live in a mkt_-prefixed schema (shared database, all schemas must start with mkt_).
+gateways:
+  default:
+    connection:
+      type: depot
+      address: dataos://analyticspg
+    state_schema: mkt_vulcan_state
+  local:
+    connection:
+      type: postgres
+      host: 127.0.0.1
+      port: 55432
+      user: postgres
+      password: ""
+      database: marketing_dev
+    state_connection:
+      type: postgres
+      host: 127.0.0.1
+      port: 55432
+      user: postgres
+      password: ""
+      database: marketing_dev
+    state_schema: mkt_vulcan_state
+
+# Physical tables for all models go to a mkt_ prefixed schema (default would be sqlmesh__<schema>).
+physical_schema_mapping:
+  '.*': mkt_physical
+
+variables:
+  as_of_date: '2026-12-01'
+
+before_all:
+  - CREATE SCHEMA IF NOT EXISTS mkt_src;
+  - |
+    CREATE TABLE IF NOT EXISTS mkt_src.contacts (
+      contact_id INTEGER,
+      email      TEXT,
+      name       TEXT,
+      region     TEXT,
+      created_at TIMESTAMP,
+      is_test    BOOLEAN
+    );
+  - |
+    CREATE TABLE IF NOT EXISTS mkt_src.campaigns (
+      campaign_id    INTEGER,
+      name           TEXT,
+      channel        TEXT,
+      start_date     DATE,
+      end_date       DATE,
+      budget_dollars NUMERIC(12, 2)
+    );
+  - |
+    CREATE TABLE IF NOT EXISTS mkt_src.campaign_touches (
+      touch_id    INTEGER,
+      contact_id  INTEGER,
+      campaign_id INTEGER,
+      touched_at  TIMESTAMP,
+      touch_type  TEXT
+    );
+  - |
+    CREATE TABLE IF NOT EXISTS mkt_src.logins (
+      login_id   INTEGER,
+      contact_id INTEGER,
+      login_at   TIMESTAMP
+    );
+  # Shared population: person n = 1..3000. Every contact is a person (leads included).
+  - |
+    INSERT INTO mkt_src.contacts (contact_id, email, name, region, created_at, is_test)
+    SELECT
+      n,
+      'person' || lpad(n::text, 4, '0') || '@example.test',
+      'Contact ' || n,
+      (ARRAY['north', 'south', 'east', 'west'])[1 + (n % 4)],
+      DATE '2025-01-01' + ((n * 37) % 600) * INTERVAL '1 day' + INTERVAL '8 hours',
+      (n % 50 = 0)
+    FROM generate_series(1, 3000) AS g(n)
+    WHERE NOT EXISTS (SELECT 1 FROM mkt_src.contacts);
+  - |
+    INSERT INTO mkt_src.campaigns (campaign_id, name, channel, start_date, end_date, budget_dollars)
+    SELECT
+      c,
+      (ARRAY[
+        'New Year Kickoff', 'Spring Newsletter', 'Product Webinar Series', 'Paid Search Always On',
+        'Social Awareness Burst', 'Summer Promo', 'Customer Stories', 'Back To School',
+        'Autumn Product Launch', 'Partner Roadshow', 'Year End Offer', 'Reactivation Drive'
+      ])[c],
+      (ARRAY['email', 'email', 'webinar', 'paid_search', 'social', 'email', 'social', 'paid_search', 'webinar', 'webinar', 'email', 'email'])[c],
+      DATE '2025-01-01' + (c - 1) * 55,
+      DATE '2025-01-01' + (c - 1) * 55 + 30 + (c % 3) * 15,
+      (5000 + c * 2500)::numeric(12, 2)
+    FROM generate_series(1, 12) AS g(c)
+    WHERE NOT EXISTS (SELECT 1 FROM mkt_src.campaigns);
+  # Logins. Profile per contact (md5-based hash of the contact id, deterministic):
+  #   0-14  never logged in (15%)
+  #   15-39 lapsed: last login more than 65 days before as_of_date (25%)
+  #   40-54 cooling: last login 35-55 days before as_of_date (15%)
+  #   55-99 active: last login 0-25 days before as_of_date (45%)
+  - |
+    INSERT INTO mkt_src.logins (login_id, contact_id, login_at)
+    WITH base AS (
+      SELECT
+        c.contact_id,
+        c.created_at::date AS created_day,
+        ('x' || substr(md5('p' || c.contact_id), 1, 7))::bit(28)::int % 100 AS profile,
+        ('x' || substr(md5('l' || c.contact_id), 1, 7))::bit(28)::int AS h_last,
+        ('x' || substr(md5('k' || c.contact_id), 1, 7))::bit(28)::int AS h_cnt
+      FROM mkt_src.contacts AS c
+    ),
+    plan AS (
+      SELECT
+        contact_id,
+        created_day,
+        CASE
+          WHEN profile < 15 THEN 0
+          WHEN profile < 40 THEN 1 + h_cnt % 8
+          WHEN profile < 55 THEN 1 + h_cnt % 15
+          ELSE 1 + h_cnt % 30 + CASE WHEN h_cnt % 10 = 0 THEN 60 ELSE 0 END
+        END AS n_logins,
+        CASE
+          WHEN profile < 15 THEN NULL
+          WHEN profile < 40 THEN created_day + h_last % ((CAST(@as_of_date AS DATE) - 65) - created_day + 1)
+          WHEN profile < 55 THEN CAST(@as_of_date AS DATE) - (35 + h_last % 21)
+          ELSE CAST(@as_of_date AS DATE) - (h_last % 26)
+        END AS last_day
+      FROM base
+    ),
+    expanded AS (
+      SELECT
+        p.contact_id,
+        s.j,
+        CASE
+          WHEN s.j = p.n_logins THEN p.last_day
+          ELSE p.created_day + ('x' || substr(md5('d' || p.contact_id || '-' || s.j), 1, 7))::bit(28)::int
+                               % (p.last_day - p.created_day + 1)
+        END AS login_day,
+        ('x' || substr(md5('h' || p.contact_id || '-' || s.j), 1, 7))::bit(28)::int AS hh,
+        ('x' || substr(md5('m' || p.contact_id || '-' || s.j), 1, 7))::bit(28)::int AS mm
+      FROM plan AS p
+      CROSS JOIN LATERAL generate_series(1, p.n_logins) AS s(j)
+      WHERE p.n_logins > 0
+    )
+    SELECT
+      row_number() OVER (ORDER BY contact_id, j)::int AS login_id,
+      contact_id,
+      login_day + (9 + hh % 12) * INTERVAL '1 hour' + (mm % 60) * INTERVAL '1 minute' AS login_at
+    FROM expanded
+    WHERE NOT EXISTS (SELECT 1 FROM mkt_src.logins);
+  # Campaign touches: each contact is reached by a campaign with 25-40% probability (hash based),
+  # only on/after the contact was created and inside the campaign window.
+  # Every reached contact gets a 'sent' touch; some also 'open' (60%) and 'click' (a third of opens).
+  - |
+    INSERT INTO mkt_src.campaign_touches (touch_id, contact_id, campaign_id, touched_at, touch_type)
+    WITH pairs AS (
+      SELECT
+        c.contact_id,
+        k.campaign_id,
+        c.created_at::date AS created_day,
+        k.start_date + ('x' || substr(md5('t' || c.contact_id || '-' || k.campaign_id), 1, 7))::bit(28)::int
+                       % (k.end_date - k.start_date + 1) AS touch_day,
+        ('x' || substr(md5('r' || c.contact_id || '-' || k.campaign_id), 1, 7))::bit(28)::int % 100 AS h_reach,
+        ('x' || substr(md5('o' || c.contact_id || '-' || k.campaign_id), 1, 7))::bit(28)::int % 100 AS h_open,
+        ('x' || substr(md5('c' || c.contact_id || '-' || k.campaign_id), 1, 7))::bit(28)::int % 100 AS h_click,
+        25 + (k.campaign_id % 4) * 5 AS reach_pct
+      FROM mkt_src.contacts AS c
+      CROSS JOIN mkt_src.campaigns AS k
+    ),
+    reached AS (
+      SELECT * FROM pairs WHERE h_reach < reach_pct AND touch_day >= created_day
+    )
+    SELECT
+      row_number() OVER (ORDER BY r.contact_id, r.campaign_id, t.type_rank)::int AS touch_id,
+      r.contact_id,
+      r.campaign_id,
+      r.touch_day + (10 + 2 * t.type_rank) * INTERVAL '1 hour' AS touched_at,
+      t.touch_type
+    FROM reached AS r
+    CROSS JOIN (VALUES (1, 'sent'), (2, 'open'), (3, 'click')) AS t(type_rank, touch_type)
+    WHERE (t.type_rank = 1
+        OR (t.type_rank = 2 AND r.h_open < 60)
+        OR (t.type_rank = 3 AND r.h_open < 60 AND r.h_click < 33))
+      AND NOT EXISTS (SELECT 1 FROM mkt_src.campaign_touches);
+
+deployment:
+  repo:
+    url: https://github.com/Akshayram11/overlap-data-products.git
+    base_dir: overlap-data-products/marketing-engagement
+  compute: ai-compute
+  run_as_user: akshaychametmdcio

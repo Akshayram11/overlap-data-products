@@ -1,0 +1,19 @@
+kind: metric
+name: churned_mrr_monthly
+measure: mrr_movement.churned_mrr_in_period_cents
+ts: mrr_movement.month_start
+granularity: month
+description: Revenue churn in CENTS per month (MRR of subscriptions ended in the month)
+ai_context:
+  instructions: Monthly revenue churn (lost MRR) in CENTS. Not customer churn.
+  synonyms:
+    - monthly revenue churn
+    - churned MRR
+  caveats:
+    - Amounts in CENTS.
+    - Revenue churn only.
+tags:
+  - finance
+  - revenue-churn
+terms:
+  - glossary.revenue_churn

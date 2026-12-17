@@ -1,0 +1,29 @@
+kind: dq
+name: gold_subscriptions_dq
+depends_on: fin_gold.subscriptions
+profiles: [plan, subscription_mrr_cents]
+expectations:
+  - expectation: expect_column_values_to_be_unique
+    column: subscription_id
+    meta: {name: unique_subscription_id, dimension: uniqueness, description: "One row per subscription (churn window join must not duplicate rows)"}
+  - expectation: expect_column_values_to_not_be_null
+    column: account_id
+    meta: {name: account_required, dimension: completeness, description: "Every subscription belongs to an account"}
+  - expectation: expect_column_values_to_be_in_set
+    column: plan
+    value_set: [basic, pro, enterprise]
+    meta: {name: valid_plan, dimension: validity, description: "Plan is basic, pro or enterprise"}
+  - expectation: expect_column_values_to_be_between
+    column: subscription_mrr_cents
+    min_value: 1
+    meta: {name: positive_mrr, dimension: validity, description: "MRR in cents is positive"}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT * FROM fin_gold.subscriptions
+      WHERE end_date IS NOT NULL AND end_date <= start_date
+    meta: {name: end_after_start, dimension: validity, description: "end_date is after start_date"}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT * FROM fin_gold.subscriptions
+      WHERE account_id NOT IN (SELECT account_id FROM fin_gold.accounts)
+    meta: {name: account_exists, dimension: consistency, description: "Every subscription references a known account"}

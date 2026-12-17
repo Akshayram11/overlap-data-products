@@ -1,0 +1,195 @@
+name: sales-analytics
+display_name: Sales Analytics
+description: >
+  Sales analytics data product built on synthetic order data. Defines Customer (a buyer with
+  at least one order), Active customer (an order in the last 90 days), Churn (a customer with no
+  order in the last 90 days, test accounts excluded) and Revenue (order amounts net of refunds,
+  in dollars, test accounts excluded).
+version: 1.0.0
+discoverable: true
+alignment: source_aligned
+domain: sales
+tags: [sales, orders, customers, revenue, churn, synthetic]
+terms:
+  - glossary.customer
+  - glossary.churn
+  - glossary.revenue
+status: Active
+usage_path: ./usage.yaml
+
+ignore_patterns:
+  - "*-deploy.yaml"
+
+model_defaults:
+  dialect: postgres
+  start: '2025-01-01'
+  cron: '@daily'
+
+gateways:
+  default:
+    connection:
+      type: depot
+      address: dataos://analyticspg
+  local:
+    connection:
+      type: postgres
+      host: 127.0.0.1
+      port: "{{ env_var('SALES_PG_PORT', '55432') }}"
+      user: postgres
+      password: ""
+      database: sales_dev
+
+users:
+  - username: akshaychametmdcio
+    email: akshaychametmdcio
+    type: OWNER
+
+notification_targets:
+  - type: console
+    notify_on: [apply_end, apply_failure]
+
+variables:
+  as_of_date: '2026-12-01'
+  churn_window_days: 90
+
+# Vulcan keeps its own physical tables in a single schema; keep it inside the sales_ prefix.
+physical_schema_mapping:
+  '^sales_.*$': sales_physical
+
+# All source data is created here (no seed files). Statements are idempotent: DDL is IF NOT EXISTS and
+# rows are only inserted when the target table is empty. Data is deterministic (hashtext/modulo of the
+# series number, never random()). Population: persons 1..3000, sales customers are persons 1..1500.
+before_all:
+  - CREATE SCHEMA IF NOT EXISTS sales_src;
+  - |
+    CREATE TABLE IF NOT EXISTS sales_src.customers (
+      customer_id  INTEGER PRIMARY KEY,
+      name         TEXT NOT NULL,
+      email        TEXT NOT NULL,
+      region       TEXT NOT NULL,
+      signup_date  DATE NOT NULL,
+      is_test      BOOLEAN NOT NULL
+    );
+  - |
+    CREATE TABLE IF NOT EXISTS sales_src.orders (
+      order_id        INTEGER PRIMARY KEY,
+      customer_id     INTEGER NOT NULL,
+      order_date      DATE NOT NULL,
+      status          TEXT NOT NULL,
+      amount_dollars  NUMERIC(12, 2) NOT NULL
+    );
+  - |
+    CREATE TABLE IF NOT EXISTS sales_src.order_items (
+      order_item_id      INTEGER PRIMARY KEY,
+      order_id           INTEGER NOT NULL,
+      product_name       TEXT NOT NULL,
+      quantity           INTEGER NOT NULL,
+      unit_price_dollars NUMERIC(12, 2) NOT NULL
+    );
+  - |
+    CREATE TABLE IF NOT EXISTS sales_src.refunds (
+      refund_id       INTEGER PRIMARY KEY,
+      order_id        INTEGER NOT NULL,
+      refund_date     DATE NOT NULL,
+      amount_dollars  NUMERIC(12, 2) NOT NULL
+    );
+  - |
+    INSERT INTO sales_src.customers (customer_id, name, email, region, signup_date, is_test)
+    SELECT
+      g.n,
+      'Customer ' || g.n,
+      'person' || lpad(g.n::text, 4, '0') || '@example.test',
+      (ARRAY['north', 'south', 'east', 'west'])[1 + (g.n % 4)],
+      DATE '2025-01-01' + (((hashtext('signup' || g.n)::bigint & 2147483647) % 546))::int,
+      (g.n % 50 = 0)
+    FROM generate_series(1, 1500) AS g(n)
+    WHERE NOT EXISTS (SELECT 1 FROM sales_src.customers);
+  - |
+    INSERT INTO sales_src.order_items (order_item_id, order_id, product_name, quantity, unit_price_dollars)
+    SELECT
+      o.order_id * 10 + j.j,
+      o.order_id,
+      (ARRAY['Widget', 'Gadget', 'Gizmo', 'Doohickey', 'Thingamajig', 'Sprocket', 'Flange', 'Bracket'])
+        [1 + (((hashtext('prod' || (o.order_id * 10 + j.j))::bigint & 2147483647) % 8))::int],
+      1 + (((hashtext('qty' || (o.order_id * 10 + j.j))::bigint & 2147483647) % 3))::int,
+      round((5 + ((hashtext('price' || (o.order_id * 10 + j.j))::bigint & 2147483647) % 9500) / 100.0)::numeric, 2)
+    FROM (
+      SELECT c.n * 100 + k.k AS order_id
+      FROM generate_series(1, 1500) AS c(n)
+      CROSS JOIN LATERAL generate_series(
+        1, 1 + (((hashtext('m' || c.n)::bigint & 2147483647) % 12))::int
+      ) AS k(k)
+      WHERE c.n % 13 <> 0
+    ) AS o
+    CROSS JOIN LATERAL generate_series(
+      1, 1 + (((hashtext('ni' || o.order_id)::bigint & 2147483647) % 3))::int
+    ) AS j(j)
+    WHERE NOT EXISTS (SELECT 1 FROM sales_src.order_items);
+  - |
+    INSERT INTO sales_src.orders (order_id, customer_id, order_date, status, amount_dollars)
+    SELECT
+      o.order_id,
+      o.n,
+      o.order_date,
+      CASE WHEN o.order_date > CAST(@as_of_date AS DATE) - 7 THEN 'shipped' ELSE 'completed' END,
+      a.amt
+    FROM (
+      SELECT
+        c.n * 100 + k.k AS order_id,
+        c.n,
+        cu.signup_date,
+        k.k,
+        m.m,
+        CASE
+          WHEN k.k = m.m THEN ae.active_end
+          ELSE GREATEST(
+            cu.signup_date,
+            cu.signup_date
+              + floor((ae.active_end - cu.signup_date) * k.k::numeric / m.m)::int
+              - (((hashtext('jit' || (c.n * 100 + k.k))::bigint & 2147483647) % 4))::int
+          )
+        END AS order_date
+      FROM generate_series(1, 1500) AS c(n)
+      JOIN sales_src.customers cu ON cu.customer_id = c.n
+      CROSS JOIN LATERAL (
+        SELECT 1 + (((hashtext('m' || c.n)::bigint & 2147483647) % 12))::int AS m
+      ) AS m
+      CROSS JOIN LATERAL generate_series(1, m.m) AS k(k)
+      CROSS JOIN LATERAL (
+        SELECT CASE
+          WHEN ((hashtext('ch' || c.n)::bigint & 2147483647) % 100) < 30
+            THEN LEAST(
+              cu.signup_date + 20 + (((hashtext('ae' || c.n)::bigint & 2147483647) % 300))::int,
+              DATE '2026-08-20'
+            )
+          ELSE CAST(@as_of_date AS DATE) - (((hashtext('ae' || c.n)::bigint & 2147483647) % 60))::int
+        END AS active_end
+      ) AS ae
+      WHERE c.n % 13 <> 0
+    ) AS o
+    JOIN LATERAL (
+      SELECT sum(i.quantity * i.unit_price_dollars) AS amt
+      FROM sales_src.order_items i
+      WHERE i.order_id = o.order_id
+    ) AS a ON TRUE
+    WHERE NOT EXISTS (SELECT 1 FROM sales_src.orders);
+  - |
+    INSERT INTO sales_src.refunds (refund_id, order_id, refund_date, amount_dollars)
+    SELECT
+      o.order_id,
+      o.order_id,
+      LEAST(o.order_date + 3 + (((hashtext('rd' || o.order_id)::bigint & 2147483647) % 25))::int, CAST(@as_of_date AS DATE)),
+      CASE
+        WHEN ((hashtext('rf' || o.order_id)::bigint & 2147483647) % 2) = 0 THEN o.amount_dollars
+        ELSE round(o.amount_dollars * (0.2 + ((hashtext('ra' || o.order_id)::bigint & 2147483647) % 60) / 100.0)::numeric, 2)
+      END
+    FROM sales_src.orders o
+    WHERE ((hashtext('r' || o.order_id)::bigint & 2147483647) % 100) < 6
+      AND NOT EXISTS (SELECT 1 FROM sales_src.refunds);
+
+deployment:
+  repo:
+    url: https://github.com/Akshayram11/overlap-data-products.git
+    base_dir: overlap-data-products/sales-analytics
+  compute: ai-compute
+  run_as_user: akshaychametmdcio

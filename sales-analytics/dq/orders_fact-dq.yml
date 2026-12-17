@@ -1,0 +1,40 @@
+kind: dq
+name: sales_gold_orders_fact_dq
+depends_on: sales_gold.orders_fact
+expectations:
+  - expectation: expect_table_row_count_to_be_between
+    min_value: 5000
+    max_value: 20000
+    meta: {name: order_row_count_in_range, dimension: completeness}
+  - expectation: expect_column_values_to_be_unique
+    column: order_id
+    meta: {name: unique_order_id, dimension: uniqueness, description: "order_id is the grain"}
+  - expectation: expect_column_values_to_not_be_null
+    column: customer_id
+    meta: {name: orders_have_customer, dimension: completeness}
+  - expectation: expect_column_values_to_be_between
+    column: gross_amount_dollars
+    min_value: 0
+    meta: {name: gross_amount_non_negative, dimension: validity}
+  - expectation: expect_column_values_to_be_between
+    column: net_revenue_dollars
+    min_value: 0
+    meta: {name: net_revenue_non_negative, dimension: validity, description: "Refunds never exceed the order amount"}
+  - expectation: expect_column_values_to_be_in_set
+    column: status
+    value_set: [completed, shipped]
+    meta: {name: valid_status, dimension: validity}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT order_id FROM sales_gold.orders_fact WHERE order_date > TIMESTAMP '2026-12-01'
+    meta: {name: no_orders_after_as_of_date, dimension: timeliness, description: "No order is dated after as_of_date 2026-12-01"}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT o.order_id FROM sales_gold.orders_fact o
+      LEFT JOIN sales_gold.customers c ON c.customer_id = o.customer_id
+      WHERE c.customer_id IS NULL
+    meta: {name: orders_belong_to_customers, dimension: consistency, description: "Every order belongs to a customer in sales_gold.customers"}
+profiles:
+  - region
+  - status
+  - net_revenue_dollars

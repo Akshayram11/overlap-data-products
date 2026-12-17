@@ -1,0 +1,75 @@
+# Evaluation questions answerable from the marketing-engagement product (as_of_date = 2026-12-01).
+# expected_value was computed with the raw-source SQL in `sql` against marketing_dev and cross-checked
+# (asserted equal) with `semantic_layer_equivalent_sql` on the gold tables that back the semantic layer.
+# The semantic layer itself could not be queried locally (the Vulcan transpiler service needs docker).
+product: marketing-engagement
+as_of_date: '2026-12-01'
+questions:
+- id: active_contacts_total
+  question: How many active contacts do we have as of 2026-12-01? (active = at least one login in the 30 days up to and including 2026-12-01;
+    contacts, leads and test contacts included)
+  product: marketing-engagement
+  measure_or_metric: contacts.active_contacts
+  expected_value: 1332
+  sql: "WITH ls AS (\n  SELECT contact_id, MAX(login_at)::date AS last_login_date FROM mkt_src.logins WHERE login_at::date <= DATE '2026-12-01'\
+    \ GROUP BY contact_id\n)\nSELECT COUNT(*) FROM mkt_src.contacts c JOIN ls USING (contact_id) WHERE ls.last_login_date > DATE '2026-12-01'\
+    \ - 30"
+  semantic_layer_equivalent_sql: SELECT COUNT(*) FROM mkt_gold.contacts WHERE is_active
+- id: churned_users_total
+  question: 'How many churned users (logo churn: logged in at least once but no login in the last 60 days) are there as of 2026-12-01?'
+  product: marketing-engagement
+  measure_or_metric: contacts.churned_users
+  expected_value: 735
+  sql: "WITH ls AS (\n  SELECT contact_id, MAX(login_at)::date AS last_login_date FROM mkt_src.logins WHERE login_at::date <= DATE '2026-12-01'\
+    \ GROUP BY contact_id\n)\nSELECT COUNT(*) FROM mkt_src.contacts c JOIN ls USING (contact_id) WHERE ls.last_login_date <= DATE '2026-12-01'\
+    \ - 60"
+  semantic_layer_equivalent_sql: SELECT COUNT(*) FROM mkt_gold.contacts WHERE is_churned_user
+- id: logo_churn_rate
+  question: What is the logo churn rate (churned users / contacts with at least one login ever) as of 2026-12-01?
+  product: marketing-engagement
+  measure_or_metric: contacts.logo_churn_rate (metric logo_churn_rate)
+  expected_value: 0.289256
+  sql: "WITH ls AS (\n  SELECT contact_id, MAX(login_at)::date AS last_login_date FROM mkt_src.logins WHERE login_at::date <= DATE '2026-12-01'\
+    \ GROUP BY contact_id\n)\nSELECT ROUND(COUNT(*) FILTER (WHERE ls.last_login_date <= DATE '2026-12-01' - 60)::numeric / COUNT(*), 6) FROM mkt_src.contacts\
+    \ c JOIN ls USING (contact_id)"
+  semantic_layer_equivalent_sql: SELECT ROUND(COUNT(*) FILTER (WHERE is_churned_user)::numeric / NULLIF(COUNT(*) FILTER (WHERE has_ever_logged_in),
+    0), 6) FROM mkt_gold.contacts
+- id: total_contacts
+  question: How many contacts (customers in the marketing sense, leads and test contacts included) do we have?
+  product: marketing-engagement
+  measure_or_metric: contacts.contact_count
+  expected_value: 3000
+  sql: SELECT COUNT(*) FROM mkt_src.contacts
+  semantic_layer_equivalent_sql: SELECT COUNT(*) FROM mkt_gold.contacts
+- id: active_contacts_excl_test
+  question: How many active contacts are there as of 2026-12-01 if test contacts are excluded?
+  product: marketing-engagement
+  measure_or_metric: contacts.active_contacts filtered is_test = false
+  expected_value: 1309
+  sql: "WITH ls AS (\n  SELECT contact_id, MAX(login_at)::date AS last_login_date FROM mkt_src.logins WHERE login_at::date <= DATE '2026-12-01'\
+    \ GROUP BY contact_id\n)\nSELECT COUNT(*) FROM mkt_src.contacts c JOIN ls USING (contact_id) WHERE NOT c.is_test AND ls.last_login_date >\
+    \ DATE '2026-12-01' - 30"
+  semantic_layer_equivalent_sql: SELECT COUNT(*) FROM mkt_gold.contacts WHERE is_active AND NOT is_test
+- id: contacts_reached_reactivation_drive
+  question: How many contacts were reached by the campaign 'Reactivation Drive'?
+  product: marketing-engagement
+  measure_or_metric: touches.reached_contacts (campaign_name = 'Reactivation Drive')
+  expected_value: 722
+  sql: SELECT COUNT(DISTINCT t.contact_id) FROM mkt_src.campaign_touches t JOIN mkt_src.campaigns k USING (campaign_id) WHERE k.name = 'Reactivation
+    Drive'
+  semantic_layer_equivalent_sql: SELECT contacts_reached FROM mkt_gold.campaign_performance WHERE name = 'Reactivation Drive'
+- id: email_campaigns_count
+  question: How many email campaigns have we run?
+  product: marketing-engagement
+  measure_or_metric: campaigns.campaigns_count (channel = 'email')
+  expected_value: 5
+  sql: SELECT COUNT(*) FROM mkt_src.campaigns WHERE channel = 'email'
+  semantic_layer_equivalent_sql: SELECT COUNT(*) FROM mkt_gold.campaign_performance WHERE channel = 'email'
+- id: avg_logins_per_contact
+  question: What is the average number of logins per contact (contacts with zero logins count as 0)?
+  product: marketing-engagement
+  measure_or_metric: contacts.avg_logins_per_contact
+  expected_value: 11.846
+  sql: SELECT ROUND(AVG(n)::numeric, 6) FROM (SELECT c.contact_id, COUNT(l.login_id) AS n FROM mkt_src.contacts c LEFT JOIN mkt_src.logins l ON
+    l.contact_id = c.contact_id AND l.login_at::date <= DATE '2026-12-01' GROUP BY c.contact_id) x
+  semantic_layer_equivalent_sql: SELECT ROUND(AVG(login_count)::numeric, 6) FROM mkt_gold.contacts

@@ -1,0 +1,25 @@
+kind: dq
+name: sales_silver_orders_dq
+depends_on: sales_silver.orders
+expectations:
+  - expectation: expect_column_values_to_be_unique
+    column: order_id
+    meta: {name: unique_order_id, dimension: uniqueness}
+  - expectation: expect_column_values_to_be_between
+    column: gross_amount_dollars
+    min_value: 0
+    meta: {name: amount_non_negative, dimension: validity}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT o.order_id FROM sales_silver.orders o
+      LEFT JOIN sales_silver.customers c ON c.customer_id = o.customer_id
+      WHERE c.customer_id IS NULL
+    meta: {name: orders_reference_customers, dimension: consistency}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT o.order_id FROM sales_silver.orders o
+      JOIN sales_silver.customers c ON c.customer_id = o.customer_id
+      WHERE o.order_date < c.signup_date
+    meta: {name: no_order_before_signup, dimension: consistency}
+profiles:
+  - status

@@ -1,0 +1,127 @@
+kind: semantic
+name: touches
+depends_on: mkt_gold.campaign_touches
+owner: akshaychametmdcio
+description: Campaign touches (sent, open, click), one row per touch (grain touch_id).
+tags:
+  - marketing
+  - campaigns
+terms:
+  - glossary.campaign
+
+ai_context:
+  instructions:
+    - Use for touch volume and for how many distinct contacts a campaign or channel reached.
+  synonyms:
+    - campaign touches
+    - campaign interactions
+    - sends and opens
+  caveats:
+    - Includes touches to test contacts.
+    - reached_contacts is a distinct count; do not add it across campaigns or channels, query it at the grain you need.
+    - A touch is an event (sent, open or click); one contact reached by a campaign normally has several touches.
+  examples:
+    - description: contacts reached by one campaign
+      format: sql
+      query: |
+        SELECT MEASURE(touches.reached_contacts)
+        FROM touches
+        WHERE touches.campaign_name = 'Reactivation Drive';
+
+dimensions:
+  - name: touch_id
+    behavior:
+      type: identifier
+  - name: contact_id
+    behavior:
+      type: identifier
+  - name: campaign_id
+    behavior:
+      type: identifier
+  - name: campaign_name
+    behavior:
+      type: categorical
+  - name: channel
+    behavior:
+      type: categorical
+    ai_context:
+      synonyms:
+        - marketing channel
+  - name: touch_type
+    behavior:
+      type: categorical
+  - name: touched_at
+    granularities:
+      - name: day
+        interval: 1 day
+      - name: month
+        interval: 1 month
+  - name: touched_date
+
+measures:
+  - name: touches
+    type: count
+    description: Number of campaign touches (sent + open + click)
+    behavior:
+      type: flow
+    ai_context:
+      synonyms:
+        - touchpoints
+        - campaign interactions
+    tags:
+      - campaigns
+    terms:
+      - glossary.campaign
+
+  - name: reached_contacts
+    type: count_distinct
+    expression: "{touches.contact_id}"
+    description: Distinct contacts reached in the selected scope
+    ai_context:
+      synonyms:
+        - contacts reached
+        - audience reached
+        - reach
+      caveats:
+        - Distinct count; not additive across campaigns, channels or months.
+    tags:
+      - campaigns
+    terms:
+      - glossary.campaign
+
+  - name: sends
+    type: count
+    filters:
+      - "touch_type = 'sent'"
+    description: Sent touches
+    behavior:
+      type: flow
+
+  - name: opens
+    type: count
+    filters:
+      - "touch_type = 'open'"
+    description: Open touches
+    behavior:
+      type: flow
+
+  - name: clicks
+    type: count
+    filters:
+      - "touch_type = 'click'"
+    description: Click touches
+    behavior:
+      type: flow
+
+segments:
+  - name: engaged_touches
+    expression: "touch_type IN ('open', 'click')"
+
+joins:
+  - name: campaigns
+    type: many_to_one
+    "on": campaign_id
+  - name: contacts
+    type: many_to_one
+    skip_for_bi: true
+    "on": contact_id

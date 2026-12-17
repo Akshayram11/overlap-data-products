@@ -1,0 +1,20 @@
+kind: dq
+name: sales_silver_order_items_dq
+depends_on: sales_silver.order_items
+expectations:
+  - expectation: expect_column_values_to_be_unique
+    column: order_item_id
+    meta: {name: unique_order_item_id, dimension: uniqueness}
+  - expectation: expect_column_values_to_be_between
+    column: quantity
+    min_value: 1
+    meta: {name: quantity_positive, dimension: validity}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT o.order_id FROM sales_silver.orders o
+      JOIN (SELECT order_id, SUM(line_amount_dollars) AS total FROM sales_silver.order_items GROUP BY 1) i USING (order_id)
+      WHERE i.total <> o.gross_amount_dollars
+    meta: {name: lines_sum_to_order_amount, dimension: accuracy, description: "Order lines add up to the order amount"}
+profiles:
+  - product_name
+  - quantity

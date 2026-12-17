@@ -1,0 +1,300 @@
+kind: semantic
+name: contacts
+depends_on: mkt_gold.contacts
+owner: akshaychametmdcio
+description: >
+  Marketing contacts (one row per contact, grain contact_id). In this product a Customer is a
+  CONTACT: all 3,000 people including leads who never bought. Carries login engagement and
+  logo-churn flags as of the as_of_date project variable (2026-12-01).
+tags:
+  - marketing
+  - engagement
+terms:
+  - glossary.customer
+  - glossary.engagement
+  - glossary.logo_churn
+
+ai_context:
+  instructions:
+    - >
+      Use for questions about marketing contacts, leads, engagement and LOGO churn (lapsed logins).
+      A "customer" in this product is a contact (every person, leads included); it is NOT a paying
+      account and NOT the sales or finance definition of customer.
+    - >
+      Active = at least one login in the 30 days up to and including as_of_date (2026-12-01).
+      churned_users = contacts with at least one login ever and NO login in the last 60 days.
+      logo_churn_rate = churned_users / contacts with at least one login ever.
+    - Member names use the semantic_model.member form (for example contacts.active_contacts).
+  synonyms:
+    - customers
+    - users
+    - leads
+    - marketing contacts
+    - contact base
+  caveats:
+    - >
+      INCLUDES TEST CONTACTS (is_test = true, 60 of 3,000). Test contacts are NOT excluded by default
+      in this product; the sales and finance products do exclude them. Filter is_test = false to align.
+    - Includes leads who never bought and contacts who never logged in.
+    - Active is a 30 day window; lapse (churned) is a 60 day window; both end at as_of_date 2026-12-01.
+    - >
+      churned_users / logo_churn_rate is LOGO churn (stopped logging in). It is not revenue churn,
+      not subscription cancellation and not the business's official churn. Do not use it to answer
+      official churn questions.
+    - A contact that never logged in is neither active nor churned (it has no login to lapse from).
+  examples:
+    - description: active contacts as of 2026-12-01
+      format: sql
+      query: |
+        SELECT MEASURE(contacts.active_contacts) FROM contacts;
+    - description: logo churn rate by region
+      format: sql
+      query: |
+        SELECT contacts.region, MEASURE(contacts.logo_churn_rate)
+        FROM contacts
+        GROUP BY 1;
+    - description: churned users (logo churn) by region (REST API)
+      format: rest
+      query: |
+        {
+          "measures": ["contacts.churned_users"],
+          "dimensions": ["contacts.region"]
+        }
+
+dimensions:
+  - name: contact_id
+    behavior:
+      type: identifier
+  - name: email
+  - name: name
+  - name: region
+    description: Contact region (north, south, east, west)
+    behavior:
+      type: categorical
+    ai_context:
+      synonyms:
+        - territory
+        - area
+    terms:
+      - glossary.customer
+  - name: created_at
+    description: When the contact was created
+    granularities:
+      - name: day
+        interval: 1 day
+      - name: month
+        interval: 1 month
+    ai_context:
+      synonyms:
+        - signup date
+        - creation date
+  - name: created_month
+    description: Month the contact was created (cohort month)
+    ai_context:
+      synonyms:
+        - cohort month
+        - signup month
+  - name: is_test
+    description: Test contact flag. NOT excluded by default in this product.
+    behavior:
+      type: categorical
+    ai_context:
+      caveats:
+        - Test contacts are included in every measure unless you filter is_test = false.
+  - name: has_ever_logged_in
+    behavior:
+      type: categorical
+  - name: is_active
+    description: At least one login in the 30 days up to and including as_of_date
+    behavior:
+      type: categorical
+  - name: is_churned_user
+    description: LOGO churn flag - logged in at least once but no login in the last 60 days
+    behavior:
+      type: categorical
+    ai_context:
+      caveats:
+        - Logo churn only; not the business's official churn.
+  - name: last_login_at
+    description: Most recent login (NULL if the contact never logged in)
+  - name: first_login_at
+  - name: login_count
+  - name: logins_last_30d
+  - name: logins_last_60d
+  - name: days_since_last_login
+  - name: touch_count
+  - name: campaigns_reached
+  - name: as_of_ts
+    description: Snapshot timestamp (the as_of_date project variable)
+
+measures:
+  - name: contact_count
+    type: count
+    description: All marketing contacts (customers in this product), leads and test contacts included
+    behavior:
+      type: stock
+      time_dimension: as_of_ts
+      period_treatment: last
+      period_grain: day
+    ai_context:
+      instructions: Headline count of customers in the marketing product (every person, leads included).
+      synonyms:
+        - customers
+        - total contacts
+        - total users
+        - lead and customer count
+      caveats:
+        - Includes test contacts and leads; not comparable with sales or finance customer counts.
+    tags:
+      - contact
+      - count
+    terms:
+      - glossary.customer
+
+  - name: active_contacts
+    type: count
+    filters:
+      - "is_active = true"
+    description: Contacts with at least one login in the 30 days up to and including as_of_date
+    behavior:
+      type: stock
+      time_dimension: as_of_ts
+      period_treatment: last
+      period_grain: day
+    ai_context:
+      instructions: Headline active customer count for marketing (30 day login window).
+      synonyms:
+        - active customers
+        - active users
+        - monthly active contacts
+      caveats:
+        - 30 day login window ending 2026-12-01; includes test contacts.
+    tags:
+      - contact
+      - active
+      - engagement
+    terms:
+      - glossary.engagement
+      - glossary.customer
+
+  - name: ever_logged_in_contacts
+    type: count
+    filters:
+      - "has_ever_logged_in = true"
+    description: Contacts with at least one login ever (denominator of logo_churn_rate)
+    behavior:
+      type: stock
+      time_dimension: as_of_ts
+      period_treatment: last
+      period_grain: day
+    tags:
+      - contact
+      - engagement
+
+  - name: churned_users
+    type: count
+    filters:
+      - "is_churned_user = true"
+    description: LOGO churn - contacts with at least one login ever and no login in the last 60 days
+    behavior:
+      type: stock
+      time_dimension: as_of_ts
+      period_treatment: last
+      period_grain: day
+    ai_context:
+      instructions: Number of lapsed contacts (logo churn). Not revenue churn.
+      synonyms:
+        - lapsed users
+        - lapsed contacts
+        - logo churn
+        - churned contacts
+        - inactive after login
+      caveats:
+        - Logo churn only, a different concept from the business's official churn.
+        - Includes test contacts; contacts that never logged in are not counted.
+        - 60 day lapse window ending 2026-12-01.
+    tags:
+      - contact
+      - churn
+      - logo-churn
+    terms:
+      - glossary.logo_churn
+
+  - name: logo_churn_rate
+    type: number
+    expression: "{contacts.churned_users} / NULLIF({contacts.ever_logged_in_contacts}, 0)"
+    description: churned_users / contacts with at least one login ever (LOGO churn rate)
+    ai_context:
+      instructions: Ratio at query grain; query churned_users and ever_logged_in_contacts then divide, never average rates.
+      synonyms:
+        - logo churn
+        - lapse rate
+        - lapsed user rate
+      caveats:
+        - LOGO churn rate, not the business's official (revenue) churn rate.
+        - Denominator is contacts with at least one login ever, not all contacts.
+        - Includes test contacts.
+    tags:
+      - churn
+      - logo-churn
+      - ratio
+    terms:
+      - glossary.logo_churn
+
+  - name: test_contacts
+    type: count
+    filters:
+      - "is_test = true"
+    description: Test contacts (included in all other measures)
+    tags:
+      - data-quality
+
+  - name: total_logins_ever
+    type: sum
+    expression: "{contacts.login_count}"
+    description: Sum of logins across contacts (all time)
+    behavior:
+      type: flow
+    tags:
+      - engagement
+
+  - name: avg_logins_per_contact
+    type: avg
+    expression: "{contacts.login_count}"
+    description: Average logins per contact (all time, contacts with zero logins count as 0)
+    behavior:
+      type: stock
+      time_dimension: as_of_ts
+      period_treatment: avg
+      period_grain: day
+    ai_context:
+      synonyms:
+        - average logins per user
+        - login frequency
+      caveats:
+        - Denominator is ALL contacts including leads who never logged in and test contacts.
+    tags:
+      - engagement
+
+segments:
+  - name: only_active_contacts
+    expression: "is_active = true"
+    description: Contacts active in the last 30 days
+    terms:
+      - glossary.engagement
+  - name: only_churned_users
+    expression: "is_churned_user = true"
+    description: Logo-churned contacts (logged in before, nothing in the last 60 days)
+    terms:
+      - glossary.logo_churn
+  - name: non_test_contacts
+    expression: "is_test = false"
+    description: Excludes test contacts (to align with the sales and finance products)
+
+joins:
+  - name: logins
+    type: one_to_many
+    "on": contact_id
+  - name: touches
+    type: one_to_many
+    "on": contact_id

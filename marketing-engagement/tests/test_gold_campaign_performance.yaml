@@ -1,0 +1,20 @@
+test_gold_campaign_performance_reach:
+  model: mkt_gold.campaign_performance
+  inputs:
+    mkt_silver.campaigns:
+      rows:
+        - {campaign_id: 1, name: Alpha, channel: email, start_date: '2025-01-01', end_date: '2025-01-31', budget_dollars: 1000.00}
+        - {campaign_id: 2, name: Beta, channel: social, start_date: '2025-03-01', end_date: '2025-03-31', budget_dollars: 2000.00}
+    mkt_silver.campaign_touches:
+      rows:
+        - {touch_id: 1, contact_id: 10, campaign_id: 1, touched_at: '2025-01-05 12:00:00', touch_type: sent}
+        - {touch_id: 2, contact_id: 10, campaign_id: 1, touched_at: '2025-01-05 14:00:00', touch_type: open}
+        - {touch_id: 3, contact_id: 11, campaign_id: 1, touched_at: '2025-01-06 12:00:00', touch_type: sent}
+        - {touch_id: 4, contact_id: 10, campaign_id: 1, touched_at: '2025-01-05 15:00:00', touch_type: click}
+  outputs:
+    query:
+      rows:
+        - {campaign_id: 1, touches: 4, sends: 2, opens: 1, clicks: 1, contacts_reached: 2}
+        - {campaign_id: 2, touches: 0, sends: 0, opens: 0, clicks: 0, contacts_reached: 0}
+      partial: true
+      ordered: false

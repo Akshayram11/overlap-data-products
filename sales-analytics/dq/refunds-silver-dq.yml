@@ -1,0 +1,19 @@
+kind: dq
+name: sales_silver_refunds_dq
+depends_on: sales_silver.refunds
+expectations:
+  - expectation: expect_column_values_to_be_unique
+    column: refund_id
+    meta: {name: unique_refund_id, dimension: uniqueness}
+  - expectation: expect_column_values_to_be_between
+    column: refund_amount_dollars
+    min_value: 0
+    meta: {name: refund_non_negative, dimension: validity}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT r.refund_id FROM sales_silver.refunds r
+      JOIN sales_silver.orders o ON o.order_id = r.order_id
+      WHERE r.refund_amount_dollars > o.gross_amount_dollars OR r.refund_date < o.order_date
+    meta: {name: refund_within_order, dimension: consistency, description: "Refund amount at most the order amount and not before the order"}
+profiles:
+  - refund_amount_dollars

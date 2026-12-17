@@ -1,0 +1,19 @@
+kind: dq
+name: gold_mrr_movement_dq
+depends_on: fin_gold.monthly_mrr_movement
+profiles: [churned_mrr_cents]
+expectations:
+  - expectation: expect_table_row_count_to_equal
+    value: 24
+    meta: {name: months_2025_01_to_2026_12, dimension: completeness, description: "24 months from 2025-01 to 2026-12"}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT * FROM fin_gold.monthly_mrr_movement
+      WHERE opening_mrr_cents + new_mrr_cents - churned_mrr_cents <> closing_mrr_cents
+    meta: {name: bridge_balances, dimension: accuracy, description: "opening + new - churned = closing"}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT m.* FROM fin_gold.monthly_mrr_movement m
+      JOIN fin_gold.monthly_mrr_movement p ON p.month_start = (m.month_start - INTERVAL '1 month')
+      WHERE m.opening_mrr_cents <> p.closing_mrr_cents
+    meta: {name: opening_equals_previous_closing, dimension: consistency, description: "Opening MRR equals prior month closing MRR"}

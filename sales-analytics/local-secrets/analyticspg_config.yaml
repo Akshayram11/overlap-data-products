@@ -1,0 +1,8 @@
+# Local stand-in for the DataOS depot secret file (no credentials: local dev Postgres uses trust auth).
+connection:
+  type: postgres
+  host: 127.0.0.1
+  port: 55432
+  user: postgres
+  password: ""
+  database: sales_dev

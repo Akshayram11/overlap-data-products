@@ -1,0 +1,22 @@
+kind: dq
+name: gold_revenue_churn_quarterly_dq
+depends_on: fin_gold.revenue_churn_quarterly
+profiles: [revenue_churn_rate]
+expectations:
+  - expectation: expect_column_values_to_be_unique
+    column: period_end
+    meta: {name: unique_period_end, dimension: uniqueness, description: "One row per quarter"}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT * FROM fin_gold.revenue_churn_quarterly
+      WHERE opening_mrr_cents + new_mrr_cents - churned_mrr_cents <> closing_mrr_cents
+    meta: {name: bridge_balances, dimension: accuracy, description: "opening + new - churned = closing"}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT * FROM fin_gold.revenue_churn_quarterly
+      WHERE revenue_churn_rate < 0 OR revenue_churn_rate > 1
+    meta: {name: rate_between_0_and_1, dimension: validity, description: "Revenue churn rate is a fraction between 0 and 1"}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT 1 WHERE (SELECT COUNT(*) FROM fin_gold.revenue_churn_quarterly WHERE is_headline) <> 1
+    meta: {name: single_headline_quarter, dimension: consistency, description: "Exactly one headline quarter"}

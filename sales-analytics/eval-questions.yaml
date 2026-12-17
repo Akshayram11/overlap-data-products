@@ -1,0 +1,217 @@
+# Expected values computed with the SQL below against the local database (sales_dev) after vulcan plan.
+# crosscheck_sql recomputes each value directly from sales_src, independent of the gold models.
+product: sales-analytics
+as_of_date: '2026-12-01'
+definitions:
+  customer: a buyer with at least one order
+  active_customer: at least one order in the 90 days up to and including as_of_date
+  churn: a customer with no order in the last 90 days, test accounts excluded
+  revenue: order amounts net of refunds, in dollars, test accounts excluded
+questions:
+- id: sales-q1
+  question: What was our churn rate as of 2026-12-01?
+  product: sales-analytics
+  measure_or_metric: metric churn_rate (customers.churn_rate = churned_customers / customer_count)
+  expected_value: 0.31098
+  sql: |-
+    SELECT ROUND(COUNT(*) FILTER (WHERE is_churned)::numeric / NULLIF(COUNT(*) FILTER (WHERE NOT is_test), 0), 6) AS churn_rate
+    FROM sales_gold.customers
+  crosscheck_sql: |-
+    WITH o AS (
+      SELECT o.order_id, o.customer_id, o.order_date, o.amount_dollars - COALESCE(r.amt, 0) AS net, c.region
+      FROM sales_src.orders o
+      JOIN sales_src.customers c ON c.customer_id = o.customer_id AND NOT c.is_test
+      LEFT JOIN (SELECT order_id, SUM(amount_dollars) AS amt FROM sales_src.refunds GROUP BY 1) r ON r.order_id = o.order_id
+      WHERE o.order_date <= DATE '2026-12-01'
+    ), cust AS (
+      SELECT customer_id, MAX(order_date) AS last_order FROM o GROUP BY 1
+    )
+    SELECT ROUND(COUNT(*) FILTER (WHERE last_order <= DATE '2026-12-01' - 90)::numeric / COUNT(*), 6) FROM cust
+  crosscheck_value: 0.31098
+  crosscheck_matches: true
+  notes: Churn = no order in the 90 days up to and including 2026-12-01; denominator = non-test customers with at least one order.
+- id: sales-q2
+  question: How many active customers do we have?
+  product: sales-analytics
+  measure_or_metric: measure customers.active_customers
+  expected_value: 935
+  sql: SELECT COUNT(DISTINCT customer_id) AS active_customers FROM sales_gold.customers WHERE is_active
+  crosscheck_sql: |-
+    WITH o AS (
+      SELECT o.order_id, o.customer_id, o.order_date, o.amount_dollars - COALESCE(r.amt, 0) AS net, c.region
+      FROM sales_src.orders o
+      JOIN sales_src.customers c ON c.customer_id = o.customer_id AND NOT c.is_test
+      LEFT JOIN (SELECT order_id, SUM(amount_dollars) AS amt FROM sales_src.refunds GROUP BY 1) r ON r.order_id = o.order_id
+      WHERE o.order_date <= DATE '2026-12-01'
+    ), cust AS (
+      SELECT customer_id, MAX(order_date) AS last_order FROM o GROUP BY 1
+    )
+    SELECT COUNT(*) FROM cust WHERE last_order > DATE '2026-12-01' - 90
+  crosscheck_value: 935
+  crosscheck_matches: true
+  notes: Active = at least one order in the 90 days up to and including 2026-12-01 (2026-09-03 .. 2026-12-01).
+- id: sales-q3
+  question: How many customers have churned?
+  product: sales-analytics
+  measure_or_metric: measure customers.churned_customers
+  expected_value: 422
+  sql: SELECT COUNT(DISTINCT customer_id) AS churned_customers FROM sales_gold.customers WHERE is_churned
+  crosscheck_sql: |-
+    WITH o AS (
+      SELECT o.order_id, o.customer_id, o.order_date, o.amount_dollars - COALESCE(r.amt, 0) AS net, c.region
+      FROM sales_src.orders o
+      JOIN sales_src.customers c ON c.customer_id = o.customer_id AND NOT c.is_test
+      LEFT JOIN (SELECT order_id, SUM(amount_dollars) AS amt FROM sales_src.refunds GROUP BY 1) r ON r.order_id = o.order_id
+      WHERE o.order_date <= DATE '2026-12-01'
+    ), cust AS (
+      SELECT customer_id, MAX(order_date) AS last_order FROM o GROUP BY 1
+    )
+    SELECT COUNT(*) FROM cust WHERE last_order <= DATE '2026-12-01' - 90
+  crosscheck_value: 422
+  crosscheck_matches: true
+  notes: null
+- id: sales-q4
+  question: How many customers do we have?
+  product: sales-analytics
+  measure_or_metric: measure customers.customer_count
+  expected_value: 1357
+  sql: SELECT COUNT(DISTINCT customer_id) AS customer_count FROM sales_gold.customers WHERE NOT is_test
+  crosscheck_sql: |-
+    WITH o AS (
+      SELECT o.order_id, o.customer_id, o.order_date, o.amount_dollars - COALESCE(r.amt, 0) AS net, c.region
+      FROM sales_src.orders o
+      JOIN sales_src.customers c ON c.customer_id = o.customer_id AND NOT c.is_test
+      LEFT JOIN (SELECT order_id, SUM(amount_dollars) AS amt FROM sales_src.refunds GROUP BY 1) r ON r.order_id = o.order_id
+      WHERE o.order_date <= DATE '2026-12-01'
+    ), cust AS (
+      SELECT customer_id, MAX(order_date) AS last_order FROM o GROUP BY 1
+    )
+    SELECT COUNT(*) FROM cust
+  crosscheck_value: 1357
+  crosscheck_matches: true
+  notes: Customer = buyer with at least one order, test accounts excluded. The 1500 registered accounts include 115 that never ordered and 30 test accounts.
+- id: sales-q5
+  question: What was total revenue in 2026 by region?
+  product: sales-analytics
+  measure_or_metric: measure orders.revenue grouped by orders.region, order_date in 2026
+  expected_value:
+  - region: east
+    revenue_dollars: 300924.35
+  - region: north
+    revenue_dollars: 294689.09
+  - region: south
+    revenue_dollars: 305043.27
+  - region: west
+    revenue_dollars: 330668.22
+  sql: |-
+    SELECT region, ROUND(SUM(net_revenue_dollars), 2) AS revenue_dollars
+    FROM sales_gold.orders_fact
+    WHERE NOT is_test AND order_date >= TIMESTAMP '2026-01-01' AND order_date < TIMESTAMP '2027-01-01'
+    GROUP BY region ORDER BY region
+  crosscheck_sql: |-
+    WITH o AS (
+      SELECT o.order_id, o.customer_id, o.order_date, o.amount_dollars - COALESCE(r.amt, 0) AS net, c.region
+      FROM sales_src.orders o
+      JOIN sales_src.customers c ON c.customer_id = o.customer_id AND NOT c.is_test
+      LEFT JOIN (SELECT order_id, SUM(amount_dollars) AS amt FROM sales_src.refunds GROUP BY 1) r ON r.order_id = o.order_id
+      WHERE o.order_date <= DATE '2026-12-01'
+    ), cust AS (
+      SELECT customer_id, MAX(order_date) AS last_order FROM o GROUP BY 1
+    )
+    SELECT region, ROUND(SUM(net), 2) AS revenue_dollars FROM o WHERE order_date >= DATE '2026-01-01' AND order_date < DATE '2027-01-01' GROUP BY region ORDER BY region
+  crosscheck_value:
+  - region: east
+    revenue_dollars: 300924.35
+  - region: north
+    revenue_dollars: 294689.09
+  - region: south
+    revenue_dollars: 305043.27
+  - region: west
+    revenue_dollars: 330668.22
+  crosscheck_matches: true
+  notes: Dollars, net of refunds, test accounts excluded, refunds netted against the order date.
+- id: sales-q6
+  question: What was total revenue in 2026?
+  product: sales-analytics
+  measure_or_metric: measure orders.revenue, order_date in 2026
+  expected_value: 1231324.93
+  sql: |-
+    SELECT ROUND(SUM(net_revenue_dollars), 2) AS revenue_dollars
+    FROM sales_gold.orders_fact
+    WHERE NOT is_test AND order_date >= TIMESTAMP '2026-01-01' AND order_date < TIMESTAMP '2027-01-01'
+  crosscheck_sql: |-
+    WITH o AS (
+      SELECT o.order_id, o.customer_id, o.order_date, o.amount_dollars - COALESCE(r.amt, 0) AS net, c.region
+      FROM sales_src.orders o
+      JOIN sales_src.customers c ON c.customer_id = o.customer_id AND NOT c.is_test
+      LEFT JOIN (SELECT order_id, SUM(amount_dollars) AS amt FROM sales_src.refunds GROUP BY 1) r ON r.order_id = o.order_id
+      WHERE o.order_date <= DATE '2026-12-01'
+    ), cust AS (
+      SELECT customer_id, MAX(order_date) AS last_order FROM o GROUP BY 1
+    )
+    SELECT ROUND(SUM(net), 2) FROM o WHERE order_date >= DATE '2026-01-01' AND order_date < DATE '2027-01-01'
+  crosscheck_value: 1231324.93
+  crosscheck_matches: true
+  notes: null
+- id: sales-q7
+  question: What is the average order value?
+  product: sales-analytics
+  measure_or_metric: measure orders.average_order_value
+  expected_value: 198.4659
+  sql: |-
+    SELECT ROUND(SUM(net_revenue_dollars) / COUNT(DISTINCT order_id), 4) AS average_order_value_dollars
+    FROM sales_gold.orders_fact WHERE NOT is_test
+  crosscheck_sql: |-
+    WITH o AS (
+      SELECT o.order_id, o.customer_id, o.order_date, o.amount_dollars - COALESCE(r.amt, 0) AS net, c.region
+      FROM sales_src.orders o
+      JOIN sales_src.customers c ON c.customer_id = o.customer_id AND NOT c.is_test
+      LEFT JOIN (SELECT order_id, SUM(amount_dollars) AS amt FROM sales_src.refunds GROUP BY 1) r ON r.order_id = o.order_id
+      WHERE o.order_date <= DATE '2026-12-01'
+    ), cust AS (
+      SELECT customer_id, MAX(order_date) AS last_order FROM o GROUP BY 1
+    )
+    SELECT ROUND(SUM(net) / COUNT(*), 4) FROM o
+  crosscheck_value: 198.4659
+  crosscheck_matches: true
+  notes: AOV = revenue (net of refunds, dollars) / number of orders, all time, test accounts excluded.
+- id: sales-q8
+  question: How many orders have been placed (excluding test accounts)?
+  product: sales-analytics
+  measure_or_metric: measure orders.order_count
+  expected_value: 8635
+  sql: SELECT COUNT(DISTINCT order_id) AS order_count FROM sales_gold.orders_fact WHERE NOT is_test
+  crosscheck_sql: |-
+    WITH o AS (
+      SELECT o.order_id, o.customer_id, o.order_date, o.amount_dollars - COALESCE(r.amt, 0) AS net, c.region
+      FROM sales_src.orders o
+      JOIN sales_src.customers c ON c.customer_id = o.customer_id AND NOT c.is_test
+      LEFT JOIN (SELECT order_id, SUM(amount_dollars) AS amt FROM sales_src.refunds GROUP BY 1) r ON r.order_id = o.order_id
+      WHERE o.order_date <= DATE '2026-12-01'
+    ), cust AS (
+      SELECT customer_id, MAX(order_date) AS last_order FROM o GROUP BY 1
+    )
+    SELECT COUNT(*) FROM o
+  crosscheck_value: 8635
+  crosscheck_matches: true
+  notes: null
+- id: sales-q9
+  question: What was the churn rate at the end of June 2026?
+  product: sales-analytics
+  measure_or_metric: measure monthly_summary.month_end_churn_rate, month_start = 2026-06
+  expected_value: 0.242727
+  sql: SELECT churn_rate FROM sales_gold.monthly_summary WHERE month_start = TIMESTAMP '2026-06-01'
+  crosscheck_sql: |-
+    WITH o AS (
+      SELECT o.order_id, o.customer_id, o.order_date, o.amount_dollars - COALESCE(r.amt, 0) AS net, c.region
+      FROM sales_src.orders o
+      JOIN sales_src.customers c ON c.customer_id = o.customer_id AND NOT c.is_test
+      LEFT JOIN (SELECT order_id, SUM(amount_dollars) AS amt FROM sales_src.refunds GROUP BY 1) r ON r.order_id = o.order_id
+      WHERE o.order_date <= DATE '2026-06-30'
+    ), cust AS (
+      SELECT customer_id, MAX(order_date) AS last_order FROM o GROUP BY 1
+    )
+    SELECT ROUND(COUNT(*) FILTER (WHERE last_order <= DATE '2026-06-30' - 90)::numeric / COUNT(*), 6) FROM cust
+  crosscheck_value: 0.242727
+  crosscheck_matches: true
+  notes: 'Point-in-time churn at 2026-06-30: customers whose first order is on or before that date, with no order in the 90 days up to it.'

@@ -1,0 +1,34 @@
+kind: metric
+name: logo_churn_rate
+measure: contacts.logo_churn_rate
+ts: contacts.as_of_ts
+granularity: day
+owner: akshaychametmdcio
+description: >
+  LOGO churn rate (churned_users / contacts with at least one login ever) as of the as_of_date
+  snapshot. Not the business's official churn.
+tags:
+  - churn
+  - logo-churn
+terms:
+  - glossary.logo_churn
+
+ai_context:
+  instructions: >
+    Snapshot metric. Query with contacts dimensions (region, created_month, is_test).
+    This is logo churn only.
+  synonyms:
+    - logo churn rate
+    - lapse rate
+    - lapsed user rate
+  caveats:
+    - Not revenue churn and not the business's official churn.
+    - Includes test contacts unless filtered with is_test = false.
+
+dimensions:
+  - name: region
+    ref: contacts.region
+  - name: is_test
+    ref: contacts.is_test
+  - name: created_month
+    ref: contacts.created_month

@@ -1,0 +1,16 @@
+test_invoice_revenue_net_of_refunds:
+  model: fin_silver.invoice_revenue
+  inputs:
+    fin_silver.invoices:
+      rows:
+        - {invoice_id: 1, account_id: 10, invoice_date: '2026-03-05', invoice_month: '2026-03-01', amount_cents: 10000}
+        - {invoice_id: 2, account_id: 10, invoice_date: '2026-04-05', invoice_month: '2026-04-01', amount_cents: 10000}
+    fin_silver.refunds:
+      rows:
+        - {refund_id: 1, invoice_id: 2, refund_date: '2026-04-20', amount_cents: 2500}
+  outputs:
+    query:
+      partial: true
+      rows:
+        - {invoice_id: 1, invoiced_cents: 10000, refunded_cents: 0, revenue_cents: 10000}
+        - {invoice_id: 2, invoiced_cents: 10000, refunded_cents: 2500, revenue_cents: 7500}

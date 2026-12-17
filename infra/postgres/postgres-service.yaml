@@ -1,0 +1,42 @@
+name: postgres
+version: v2alpha
+type: service
+description: Internal PostgreSQL for the synthetic data products
+tags: [synthetic]
+service:
+  hostname: postgres
+  compute: ai-compute
+  runAsUser: akshaychametmdcio
+  replicas: 1
+  stateful: true
+  servicePorts:
+    - name: tcp-postgres
+      port: 5432
+  http:
+    enabled: false
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: 1000m, memory: 1Gi}
+  stack: container:1.0
+  stackSpec:
+    command: ["/usr/local/bin/arbitrary-uid-entrypoint.sh"]
+    arguments: ["postgres"]
+    image: docker.io/tmdcio/pg-service:16.0.1@sha256:20c8637bb7be1a099730a8771128bff2fa6a75381aaea9998c3fec639d537e7c
+  envs:
+    PGDATA: /var/lib/postgresql/data/pgdata
+    POSTGRES_DB: postgres
+  use:
+    volumes:
+      - id: postgres
+        directory: /var/lib/postgresql/data
+        readOnly: false
+    projection:
+      secrets:
+        - id: ai:postgres
+          contextAlias: pg
+      projections:
+        envVars:
+          - key: POSTGRES_USER
+            template: "{{ secrets['pg'].username | base64_decode }}"
+          - key: POSTGRES_PASSWORD
+            template: "{{ secrets['pg'].password | base64_decode }}"

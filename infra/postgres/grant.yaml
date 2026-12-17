@@ -1,0 +1,14 @@
+name: postgres-use-akshay
+version: v2alpha
+type: grant
+grant:
+  policy_use_case_id: use-specific-secret
+  collection: system
+  subjects:
+    - users:id:akshaychametmdcio
+  values:
+    read-specific-secret-governance:
+      - id: "ai:postgres"
+  requester: akshaychametmdcio
+  notes: Allow the ai Postgres service and depot to use the postgres secret for synthetic data products.
+  approve: true

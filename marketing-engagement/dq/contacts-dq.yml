@@ -1,0 +1,88 @@
+kind: dq
+name: contacts_dq
+depends_on: mkt_gold.contacts
+profiles:
+- region
+- login_count
+- days_since_last_login
+expectations:
+- expectation: expect_table_row_count_to_be_between
+  min_value: 3000
+  max_value: 3000
+  meta:
+    dimension: completeness
+- expectation: vulcan_metric
+  metric: missing_count
+  operator: '='
+  threshold: 0
+  column: contact_id
+  meta:
+    dimension: completeness
+- expectation: vulcan_metric
+  metric: duplicate_count
+  operator: '='
+  threshold: 0
+  column: contact_id
+  meta:
+    dimension: uniqueness
+- expectation: vulcan_metric
+  metric: duplicate_count
+  operator: '='
+  threshold: 0
+  column: email
+  meta:
+    dimension: uniqueness
+- expectation: vulcan_metric
+  metric: missing_count
+  operator: '='
+  threshold: 0
+  column: email
+  meta:
+    dimension: completeness
+- expectation: vulcan_metric
+  metric: missing_count
+  operator: '='
+  threshold: 0
+  column: region
+  meta:
+    dimension: completeness
+- expectation: unexpected_rows_expectation
+  unexpected_rows_query: |-
+    SELECT contact_id FROM mkt_gold.contacts
+    WHERE is_active AND NOT has_ever_logged_in
+  meta:
+    name: active_must_have_login
+    dimension: consistency
+    description: An active contact must have logged in
+- expectation: unexpected_rows_expectation
+  unexpected_rows_query: |-
+    SELECT contact_id FROM mkt_gold.contacts
+    WHERE is_active AND is_churned_user
+  meta:
+    name: active_and_churned_are_exclusive
+    dimension: consistency
+    description: A contact cannot be both active and churned
+- expectation: unexpected_rows_expectation
+  unexpected_rows_query: |-
+    SELECT contact_id FROM mkt_gold.contacts
+    WHERE is_churned_user AND NOT has_ever_logged_in
+  meta:
+    name: churned_requires_a_login_ever
+    dimension: consistency
+    description: Logo churn needs at least one login ever
+- expectation: unexpected_rows_expectation
+  unexpected_rows_query: |-
+    SELECT contact_id FROM mkt_gold.contacts
+    WHERE last_login_at::date > DATE '2026-12-01'
+  meta:
+    name: last_login_not_after_as_of_date
+    dimension: validity
+    description: No login may be after the as_of_date
+- expectation: unexpected_rows_expectation
+  unexpected_rows_query: |-
+    SELECT contact_id FROM mkt_gold.contacts
+    WHERE is_test <> ((contact_id / 50) * 50 = contact_id)
+  meta:
+    name: test_contacts_follow_shared_rule
+    dimension: consistency
+    description: is_test must equal (n % 50 = 0) of the shared population

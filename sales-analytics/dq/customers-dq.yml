@@ -1,0 +1,41 @@
+kind: dq
+name: sales_gold_customers_dq
+depends_on: sales_gold.customers
+expectations:
+  - expectation: expect_table_row_count_to_be_between
+    min_value: 1000
+    max_value: 1500
+    meta: {name: customer_row_count_in_range, dimension: completeness, description: "Buyers only: at most the 1500 registered accounts"}
+  - expectation: expect_column_values_to_be_unique
+    column: customer_id
+    meta: {name: unique_customer_id, dimension: uniqueness, description: "customer_id is the grain"}
+  - expectation: expect_column_values_to_not_be_null
+    column: last_order_date
+    meta: {name: customers_have_last_order, dimension: completeness, description: "A customer is a buyer, so last_order_date is always set"}
+  - expectation: expect_column_values_to_be_in_set
+    column: region
+    value_set: [north, south, east, west]
+    meta: {name: valid_region, dimension: validity}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT customer_id FROM sales_gold.customers WHERE is_test AND (is_active OR is_churned)
+    meta: {name: test_accounts_never_active_or_churned, dimension: consistency, description: "Test accounts are excluded from active and churn flags"}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT customer_id FROM sales_gold.customers
+      WHERE NOT is_test AND NOT (is_active OR is_churned)
+    meta: {name: non_test_customers_are_active_or_churned, dimension: consistency, description: "Every non-test customer is exactly one of active or churned"}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT c.customer_id FROM sales_gold.customers c
+      LEFT JOIN (SELECT customer_id, COUNT(*) AS n FROM sales_gold.orders_fact GROUP BY 1) o USING (customer_id)
+      WHERE c.order_count <> COALESCE(o.n, 0)
+    meta: {name: order_count_matches_orders_fact, dimension: consistency, description: "order_count reconciles to orders_fact"}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT 1 WHERE (SELECT COUNT(*) FILTER (WHERE is_churned) FROM sales_gold.customers) = 0
+    meta: {name: churn_is_non_zero, dimension: validity, description: "The data must contain churned customers"}
+profiles:
+  - region
+  - order_count
+  - days_since_last_order

@@ -1,0 +1,25 @@
+kind: dq
+name: sales_silver_customers_dq
+depends_on: sales_silver.customers
+expectations:
+  - expectation: expect_table_row_count_to_be_between
+    min_value: 1500
+    max_value: 1500
+    meta: {name: all_registered_accounts, dimension: completeness, description: "Persons 1..1500"}
+  - expectation: expect_column_values_to_be_unique
+    column: customer_id
+    meta: {name: unique_customer_id, dimension: uniqueness}
+  - expectation: expect_column_values_to_be_unique
+    column: email
+    meta: {name: unique_email, dimension: uniqueness}
+  - expectation: expect_column_values_to_match_regex
+    column: email
+    regex: '^person[0-9]{4}@example\.test$'
+    meta: {name: email_format, dimension: validity}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT customer_id FROM sales_silver.customers
+      WHERE is_test <> (customer_id IN (SELECT g FROM generate_series(50, 1500, 50) AS t(g)))
+    meta: {name: test_flag_every_50th, dimension: accuracy, description: "is_test is true exactly for every 50th person"}
+profiles:
+  - region

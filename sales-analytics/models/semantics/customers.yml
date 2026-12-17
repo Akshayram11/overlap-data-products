@@ -1,0 +1,241 @@
+kind: semantic
+name: customers
+depends_on: sales_gold.customers
+owner: akshaychametmdcio
+description: >
+  Sales customers: buyers with at least one order, with lifecycle state as of 2026-12-01.
+  Defines Customer, Active customer and Churn for the sales business (test accounts excluded).
+tags:
+  - sales
+  - customer
+  - churn
+terms:
+  - glossary.customer
+  - glossary.churn
+
+ai_context:
+  instructions: >
+    Use this model for customer counts, active customers, churned customers and the churn rate of the
+    sales business. A Customer here is a buyer with at least one order; accounts that registered but never
+    ordered are not in this model. Active customer = at least one order in the 90 days up to and including
+    the as_of_date 2026-12-01. Churn (the official churn of the business) = a customer with no order in those
+    90 days. Test accounts are always excluded from the measures. Join to orders for revenue by customer
+    attributes. Member names use semantic_model.member form (for example customers.region).
+  synonyms:
+    - accounts
+    - buyers
+    - purchasers
+    - customer base
+  caveats:
+    - Test accounts (is_test) are excluded from every customer measure.
+    - A customer is a buyer with at least one order; registered accounts that never ordered are not counted.
+    - Churn is a point-in-time status as of 2026-12-01 (no order in the last 90 days); it is not a monthly flow.
+    - Amounts are in dollars and revenue is net of refunds.
+  examples:
+    - description: how many active customers do we have
+      format: sql
+      query: |
+        SELECT MEASURE(customers.active_customers)
+        FROM customers;
+    - description: churn rate by region
+      format: sql
+      query: |
+        SELECT
+          customers.region,
+          MEASURE(customers.churn_rate)
+        FROM customers
+        GROUP BY 1;
+    - description: churned customers (REST API)
+      format: rest
+      query: |
+        {
+          "measures": ["customers.churned_customers"],
+          "dimensions": ["customers.region"]
+        }
+
+dimensions:
+  - name: customer_id
+    description: Customer identifier
+    public: true
+    behavior:
+      type: identifier
+    terms:
+      - glossary.customer
+  - name: customer_name
+    description: Display name
+    behavior:
+      type: categorical
+  - name: email
+    description: Email address (synthetic)
+    behavior:
+      type: categorical
+  - name: region
+    description: Sales region (north, south, east, west)
+    behavior:
+      type: categorical
+    ai_context:
+      instructions: Primary geographic breakdown for customers.
+      synonyms:
+        - territory
+        - sales region
+  - name: signup_date
+    description: Account registration date
+    granularities:
+      - name: day
+        interval: 1 day
+      - name: month
+        interval: 1 month
+  - name: signup_month
+    description: Signup cohort month (first day of the month the account registered)
+    granularities:
+      - name: month
+        interval: 1 month
+    ai_context:
+      instructions: Use for signup cohort analysis.
+      synonyms:
+        - signup cohort
+        - cohort month
+  - name: first_order_date
+    description: Date of the first order
+    granularities:
+      - name: day
+        interval: 1 day
+      - name: month
+        interval: 1 month
+  - name: last_order_date
+    description: Date of the most recent order up to 2026-12-01
+    granularities:
+      - name: day
+        interval: 1 day
+      - name: month
+        interval: 1 month
+  - name: order_count
+    description: Number of orders the customer placed
+  - name: refunded_order_count
+    description: Number of the customer's orders that were refunded
+  - name: lifetime_net_revenue_dollars
+    description: Lifetime revenue of the customer in dollars, net of refunds
+    terms:
+      - glossary.revenue
+  - name: days_since_last_order
+    description: Days from the last order to 2026-12-01
+  - name: is_test
+    description: True for test accounts (excluded from all measures)
+    behavior:
+      type: categorical
+  - name: is_active
+    description: True when the customer has an order in the 90 days up to and including 2026-12-01
+    behavior:
+      type: categorical
+    terms:
+      - glossary.customer
+  - name: is_churned
+    description: True when the customer has no order in the 90 days up to 2026-12-01 (official churn)
+    behavior:
+      type: categorical
+    terms:
+      - glossary.churn
+
+measures:
+  - name: customer_count
+    type: count_distinct
+    expression: "{customers.customer_id}"
+    filters:
+      - "is_test = FALSE"
+    description: Customers = buyers with at least one order, test accounts excluded
+    ai_context:
+      instructions: Headline customer count. Only buyers are counted; test accounts are excluded.
+      synonyms:
+        - number of customers
+        - buyer count
+        - account count
+      caveats:
+        - Registered accounts that never ordered are not customers here.
+    tags: [customer, headline]
+    terms: [glossary.customer]
+
+  - name: active_customers
+    type: count_distinct
+    expression: "{customers.customer_id}"
+    filters:
+      - "is_active = TRUE"
+    description: Customers with at least one order in the 90 days up to and including 2026-12-01
+    ai_context:
+      instructions: Active customer count as of 2026-12-01 (90-day order window).
+      synonyms:
+        - active accounts
+        - active buyers
+        - recently ordering customers
+      caveats:
+        - Test accounts excluded. Window is 90 days up to and including 2026-12-01.
+    tags: [customer, active]
+    terms: [glossary.customer]
+
+  - name: churned_customers
+    type: count_distinct
+    expression: "{customers.customer_id}"
+    filters:
+      - "is_churned = TRUE"
+    description: Customers with no order in the 90 days up to 2026-12-01 (official churn), test accounts excluded
+    ai_context:
+      instructions: Number of churned customers; this is the official churn count of the business.
+      synonyms:
+        - lost customers
+        - attrition
+        - customer attrition
+        - churned accounts
+      caveats:
+        - Churn definition is no order in the last 90 days; test accounts excluded.
+    tags: [customer, churn]
+    terms: [glossary.churn]
+
+  - name: churn_rate
+    type: number
+    expression: "{customers.churned_customers} / NULLIF({customers.customer_count}, 0)"
+    description: Churned customers divided by customers with at least one order (non-test), as of 2026-12-01
+    ai_context:
+      instructions: Official churn rate. Do not average this value across groups; recompute from churned_customers and customer_count.
+      synonyms:
+        - attrition rate
+        - customer churn
+        - lost customer rate
+      caveats:
+        - Denominator is customers with at least one order, test accounts excluded.
+        - Churn means no order in the last 90 days.
+    tags: [churn, ratio]
+    terms: [glossary.churn]
+
+  - name: avg_orders_per_customer
+    type: number
+    expression: "SUM({customers.order_count}) / NULLIF({customers.customer_count}, 0)"
+    description: Average number of orders per customer (sum of order_count over the filtered customers divided by customer_count)
+    ai_context:
+      caveats:
+        - Numerator sums order_count over the filtered rows; filter out test accounts with is_test = false.
+    tags: [customer, frequency]
+
+segments:
+  - name: active_customers_only
+    expression: "is_active = TRUE"
+    description: Customers with an order in the last 90 days (test accounts excluded)
+    ai_context:
+      instructions: "SQL API: `active_customers_only IS TRUE`. REST API: `\"segments\": [\"customers.active_customers_only\"]`."
+      synonyms:
+        - active accounts
+    terms: [glossary.customer]
+  - name: churned_customers_only
+    expression: "is_churned = TRUE"
+    description: Customers with no order in the last 90 days (official churn, test accounts excluded)
+    ai_context:
+      instructions: "SQL API: `churned_customers_only IS TRUE`. REST API: `\"segments\": [\"customers.churned_customers_only\"]`."
+      synonyms:
+        - lost customers
+        - attrition
+    terms: [glossary.churn]
+
+joins:
+  - name: orders
+    type: one_to_many
+    on: customer_id
+    ai_context:
+      instructions: Join to orders for revenue and order counts by customer attributes (region, signup cohort month, active or churned).

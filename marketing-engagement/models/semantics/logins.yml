@@ -1,0 +1,96 @@
+kind: semantic
+name: logins
+depends_on: mkt_gold.logins
+owner: akshaychametmdcio
+description: Login events (one row per login, grain login_id) used for engagement and activity windows.
+tags:
+  - engagement
+terms:
+  - glossary.engagement
+
+ai_context:
+  instructions:
+    - Use for login volume and login activity over time. For active or churned contacts use contacts.active_contacts and contacts.churned_users.
+  synonyms:
+    - sessions
+    - sign-ins
+    - user logins
+  caveats:
+    - Includes logins by test contacts.
+    - Logins after as_of_date (2026-12-01) do not exist; the 30 and 60 day flags are relative to as_of_date.
+  examples:
+    - description: logins per month
+      format: sql
+      query: |
+        SELECT DATE_TRUNC('month', logins.login_at) AS month, MEASURE(logins.login_events)
+        FROM logins
+        GROUP BY 1;
+
+dimensions:
+  - name: login_id
+    behavior:
+      type: identifier
+  - name: contact_id
+    behavior:
+      type: identifier
+  - name: login_at
+    granularities:
+      - name: day
+        interval: 1 day
+      - name: month
+        interval: 1 month
+  - name: login_date
+  - name: days_before_as_of
+  - name: in_last_30d
+    behavior:
+      type: categorical
+  - name: in_last_60d
+    behavior:
+      type: categorical
+
+measures:
+  - name: login_events
+    type: count
+    description: Number of login events
+    behavior:
+      type: flow
+    ai_context:
+      synonyms:
+        - logins
+        - login count
+    tags:
+      - engagement
+    terms:
+      - glossary.engagement
+
+  - name: logging_in_contacts
+    type: count_distinct
+    expression: "{logins.contact_id}"
+    description: Distinct contacts with at least one login in the selected scope (all time unless filtered)
+    ai_context:
+      caveats:
+        - Not additive across time buckets (a contact can log in in several months).
+    tags:
+      - engagement
+
+  - name: logins_last_30d
+    type: count
+    filters:
+      - "in_last_30d = true"
+    description: Logins in the 30 days up to and including as_of_date
+    behavior:
+      type: flow
+    tags:
+      - engagement
+
+segments:
+  - name: last_30d
+    expression: "in_last_30d = true"
+  - name: last_60d
+    expression: "in_last_60d = true"
+
+joins:
+  - name: contacts
+    type: many_to_one
+    skip_for_bi: true
+    "on": contact_id

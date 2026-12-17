@@ -1,0 +1,31 @@
+kind: dq
+name: logins_dq
+depends_on: mkt_gold.logins
+expectations:
+- expectation: expect_table_row_count_to_be_between
+  min_value: 1
+  meta:
+    dimension: completeness
+- expectation: vulcan_metric
+  metric: duplicate_count
+  operator: '='
+  threshold: 0
+  column: login_id
+  meta:
+    dimension: uniqueness
+- expectation: vulcan_metric
+  metric: missing_count
+  operator: '='
+  threshold: 0
+  column: contact_id
+  meta:
+    dimension: completeness
+- expectation: unexpected_rows_expectation
+  unexpected_rows_query: |-
+    SELECT l.login_id FROM mkt_gold.logins l
+    JOIN mkt_silver.contacts c ON c.contact_id = l.contact_id
+    WHERE l.login_at < c.created_at
+  meta:
+    name: login_before_contact_created
+    dimension: consistency
+    description: A login cannot happen before the contact exists

@@ -1,0 +1,23 @@
+name: analyticspg
+version: v2alpha
+type: depot
+tenant: ai
+description: Postgres depot for the synthetic overlapping data products
+spec:
+  description: Postgres depot for the synthetic overlapping data products
+  name: analyticspg
+  owners:
+    - akshaychametmdcio
+  secrets:
+    - id: ai:postgres
+      purpose: scan
+    - id: ai:postgres
+      purpose: query
+    - id: ai:postgres
+      purpose: rw
+  spec:
+    database: postgres
+    host: postgres.noviks-0-ai-0-ets
+    port: 5432
+    subprotocol: postgresql
+  type: postgresql

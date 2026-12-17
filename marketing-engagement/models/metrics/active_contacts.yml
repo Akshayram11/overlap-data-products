@@ -1,0 +1,28 @@
+kind: metric
+name: active_contacts_snapshot
+measure: contacts.active_contacts
+ts: contacts.as_of_ts
+granularity: day
+owner: akshaychametmdcio
+description: Active contacts (login in the 30 days up to and including as_of_date) snapshot.
+tags:
+  - engagement
+terms:
+  - glossary.engagement
+
+ai_context:
+  instructions: Snapshot metric of active contacts; slice by region, is_test or created_month.
+  synonyms:
+    - monthly active contacts
+    - active customers
+  caveats:
+    - Includes test contacts unless filtered with is_test = false.
+    - Contact based (leads included), not paying-account based.
+
+dimensions:
+  - name: region
+    ref: contacts.region
+  - name: is_test
+    ref: contacts.is_test
+  - name: created_month
+    ref: contacts.created_month

@@ -1,0 +1,116 @@
+test_orders_fact_net_of_refunds:
+  model: sales_gold.orders_fact
+  inputs:
+    sales_silver.orders:
+      rows:
+        - {order_id: 101, customer_id: 1, order_date: '2026-03-10', status: completed, gross_amount_dollars: 100.00}
+        - {order_id: 102, customer_id: 1, order_date: '2026-03-20', status: completed, gross_amount_dollars: 50.00}
+        - {order_id: 201, customer_id: 50, order_date: '2026-03-15', status: completed, gross_amount_dollars: 80.00}
+    sales_silver.customers:
+      rows:
+        - {customer_id: 1, customer_name: 'Customer 1', email: 'person0001@example.test', region: east, signup_date: '2026-01-01', is_test: false}
+        - {customer_id: 50, customer_name: 'Customer 50', email: 'person0050@example.test', region: north, signup_date: '2026-01-02', is_test: true}
+    sales_silver.refunds:
+      rows:
+        - {refund_id: 101, order_id: 101, refund_date: '2026-03-15', refund_amount_dollars: 40.00}
+    sales_silver.order_items:
+      rows:
+        - {order_item_id: 1011, order_id: 101, product_name: Widget, quantity: 2, unit_price_dollars: 50.00, line_amount_dollars: 100.00}
+        - {order_item_id: 1021, order_id: 102, product_name: Gadget, quantity: 1, unit_price_dollars: 50.00, line_amount_dollars: 50.00}
+  outputs:
+    query:
+      rows:
+        - {order_id: 101, customer_id: 1, region: east, is_test: false, gross_amount_dollars: 100.00, refunded_amount_dollars: 40.00, net_revenue_dollars: 60.00, is_refunded: true, line_count: 1, units: 2}
+        - {order_id: 102, customer_id: 1, region: east, is_test: false, gross_amount_dollars: 50.00, refunded_amount_dollars: 0.00, net_revenue_dollars: 50.00, is_refunded: false, line_count: 1, units: 1}
+        - {order_id: 201, customer_id: 50, region: north, is_test: true, gross_amount_dollars: 80.00, refunded_amount_dollars: 0.00, net_revenue_dollars: 80.00, is_refunded: false, line_count: 0, units: 0}
+      partial: true
+
+test_customers_active_churned_flags:
+  model: sales_gold.customers
+  inputs:
+    sales_silver.customers:
+      rows:
+        - {customer_id: 1, customer_name: 'Customer 1', email: 'a@example.test', region: east, signup_date: '2025-02-01', is_test: false}
+        - {customer_id: 2, customer_name: 'Customer 2', email: 'b@example.test', region: west, signup_date: '2025-03-01', is_test: false}
+        - {customer_id: 3, customer_name: 'Customer 3', email: 'c@example.test', region: north, signup_date: '2025-04-01', is_test: false}
+        - {customer_id: 4, customer_name: 'Customer 4', email: 'd@example.test', region: south, signup_date: '2025-05-01', is_test: false}
+        - {customer_id: 50, customer_name: 'Customer 50', email: 'e@example.test', region: south, signup_date: '2025-06-01', is_test: true}
+        - {customer_id: 13, customer_name: 'Customer 13', email: 'f@example.test', region: south, signup_date: '2025-07-01', is_test: false}
+    sales_gold.orders_fact:
+      rows:
+        - {order_id: 1, customer_id: 1, order_date: '2026-11-20', order_month: '2026-11-01', is_test: false, is_refunded: false, net_revenue_dollars: 100.00}
+        - {order_id: 2, customer_id: 1, order_date: '2025-06-20', order_month: '2025-06-01', is_test: false, is_refunded: true, net_revenue_dollars: 10.00}
+        - {order_id: 3, customer_id: 2, order_date: '2026-09-03', order_month: '2026-09-01', is_test: false, is_refunded: false, net_revenue_dollars: 20.00}
+        - {order_id: 4, customer_id: 3, order_date: '2026-09-02', order_month: '2026-09-01', is_test: false, is_refunded: false, net_revenue_dollars: 30.00}
+        - {order_id: 5, customer_id: 4, order_date: '2026-01-05', order_month: '2026-01-01', is_test: false, is_refunded: false, net_revenue_dollars: 40.00}
+        - {order_id: 6, customer_id: 50, order_date: '2026-01-06', order_month: '2026-01-01', is_test: true, is_refunded: false, net_revenue_dollars: 50.00}
+  outputs:
+    query:
+      rows:
+        - {customer_id: 1, order_count: 2, refunded_order_count: 1, lifetime_net_revenue_dollars: 110.00, days_since_last_order: 11, is_test: false, is_active: true, is_churned: false}
+        - {customer_id: 2, order_count: 1, refunded_order_count: 0, lifetime_net_revenue_dollars: 20.00, days_since_last_order: 89, is_test: false, is_active: true, is_churned: false}
+        - {customer_id: 3, order_count: 1, refunded_order_count: 0, lifetime_net_revenue_dollars: 30.00, days_since_last_order: 90, is_test: false, is_active: false, is_churned: true}
+        - {customer_id: 4, order_count: 1, refunded_order_count: 0, lifetime_net_revenue_dollars: 40.00, days_since_last_order: 330, is_test: false, is_active: false, is_churned: true}
+        - {customer_id: 50, order_count: 1, refunded_order_count: 0, lifetime_net_revenue_dollars: 50.00, days_since_last_order: 329, is_test: true, is_active: false, is_churned: false}
+      partial: true
+
+test_silver_customers_cleaning:
+  model: sales_silver.customers
+  inputs:
+    sales_src.customers:
+      columns:
+        customer_id: INT
+        name: TEXT
+        email: TEXT
+        region: TEXT
+        signup_date: DATE
+        is_test: BOOLEAN
+      rows:
+        - {customer_id: 7, name: 'Customer 7', email: '  Person0007@Example.Test ', region: ' North', signup_date: '2025-05-05', is_test: null}
+  outputs:
+    query:
+      rows:
+        - {customer_id: 7, email: person0007@example.test, region: north, is_test: false}
+      partial: true
+
+test_monthly_summary_final_month_matches_as_of_churn:
+  model: sales_gold.monthly_summary
+  inputs:
+    sales_gold.customers:
+      rows:
+        - {customer_id: 1, first_order_date: '2026-11-20', is_test: false}
+        - {customer_id: 2, first_order_date: '2025-01-10', is_test: false}
+        - {customer_id: 50, first_order_date: '2025-01-11', is_test: true}
+    sales_gold.orders_fact:
+      rows:
+        - {order_id: 1, customer_id: 1, order_date: '2026-11-20', order_month: '2026-11-01', is_test: false, gross_amount_dollars: 100.00, refunded_amount_dollars: 10.00, net_revenue_dollars: 90.00}
+        - {order_id: 2, customer_id: 2, order_date: '2025-01-10', order_month: '2025-01-01', is_test: false, gross_amount_dollars: 40.00, refunded_amount_dollars: 0.00, net_revenue_dollars: 40.00}
+        - {order_id: 3, customer_id: 50, order_date: '2025-01-11', order_month: '2025-01-01', is_test: true, gross_amount_dollars: 70.00, refunded_amount_dollars: 0.00, net_revenue_dollars: 70.00}
+  outputs:
+    query:
+      rows:
+        - {month_start: '2025-01-01', customers_to_date: 1, new_customers: 1, active_customers: 1, churned_customers: 0, churn_rate: 0.0, order_count: 1, net_revenue_dollars: 40.0}
+        - {month_start: '2025-02-01', customers_to_date: 1, new_customers: 0, active_customers: 1, churned_customers: 0, churn_rate: 0.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2025-03-01', customers_to_date: 1, new_customers: 0, active_customers: 1, churned_customers: 0, churn_rate: 0.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2025-04-01', customers_to_date: 1, new_customers: 0, active_customers: 0, churned_customers: 1, churn_rate: 1.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2025-05-01', customers_to_date: 1, new_customers: 0, active_customers: 0, churned_customers: 1, churn_rate: 1.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2025-06-01', customers_to_date: 1, new_customers: 0, active_customers: 0, churned_customers: 1, churn_rate: 1.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2025-07-01', customers_to_date: 1, new_customers: 0, active_customers: 0, churned_customers: 1, churn_rate: 1.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2025-08-01', customers_to_date: 1, new_customers: 0, active_customers: 0, churned_customers: 1, churn_rate: 1.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2025-09-01', customers_to_date: 1, new_customers: 0, active_customers: 0, churned_customers: 1, churn_rate: 1.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2025-10-01', customers_to_date: 1, new_customers: 0, active_customers: 0, churned_customers: 1, churn_rate: 1.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2025-11-01', customers_to_date: 1, new_customers: 0, active_customers: 0, churned_customers: 1, churn_rate: 1.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2025-12-01', customers_to_date: 1, new_customers: 0, active_customers: 0, churned_customers: 1, churn_rate: 1.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2026-01-01', customers_to_date: 1, new_customers: 0, active_customers: 0, churned_customers: 1, churn_rate: 1.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2026-02-01', customers_to_date: 1, new_customers: 0, active_customers: 0, churned_customers: 1, churn_rate: 1.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2026-03-01', customers_to_date: 1, new_customers: 0, active_customers: 0, churned_customers: 1, churn_rate: 1.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2026-04-01', customers_to_date: 1, new_customers: 0, active_customers: 0, churned_customers: 1, churn_rate: 1.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2026-05-01', customers_to_date: 1, new_customers: 0, active_customers: 0, churned_customers: 1, churn_rate: 1.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2026-06-01', customers_to_date: 1, new_customers: 0, active_customers: 0, churned_customers: 1, churn_rate: 1.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2026-07-01', customers_to_date: 1, new_customers: 0, active_customers: 0, churned_customers: 1, churn_rate: 1.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2026-08-01', customers_to_date: 1, new_customers: 0, active_customers: 0, churned_customers: 1, churn_rate: 1.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2026-09-01', customers_to_date: 1, new_customers: 0, active_customers: 0, churned_customers: 1, churn_rate: 1.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2026-10-01', customers_to_date: 1, new_customers: 0, active_customers: 0, churned_customers: 1, churn_rate: 1.0, order_count: 0, net_revenue_dollars: 0.0}
+        - {month_start: '2026-11-01', customers_to_date: 2, new_customers: 1, active_customers: 1, churned_customers: 1, churn_rate: 0.5, order_count: 1, net_revenue_dollars: 90.0}
+        - {month_start: '2026-12-01', customers_to_date: 2, new_customers: 0, active_customers: 1, churned_customers: 1, churn_rate: 0.5, order_count: 0, net_revenue_dollars: 0.0}
+      partial: true

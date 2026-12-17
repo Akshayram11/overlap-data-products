@@ -1,0 +1,100 @@
+# Expected values computed with direct SQL (psycopg2) against finance_dev, as_of_date 2026-12-01, test accounts excluded.
+# All money is in CENTS. Each value also equals the gold-table SQL used by the semantic layer (checked with local-dev/eval_sql.py).
+- id: fin-rev-001
+  question: What was total revenue in 2026?
+  product: finance-revenue
+  measure_or_metric: revenue_cents
+  expected_value: 296699700
+  unit: cents
+  sql: |-
+    SELECT COALESCE(SUM(i.amount_cents),0) - COALESCE(SUM(r.refunded),0)
+    FROM fin_src.invoices i
+    JOIN fin_src.accounts a ON a.account_id = i.account_id AND NOT a.is_test
+    LEFT JOIN (SELECT invoice_id, SUM(amount_cents) AS refunded FROM fin_src.refunds GROUP BY invoice_id) r ON r.invoice_id = i.invoice_id
+    WHERE i.invoice_date >= DATE '2026-01-01' AND i.invoice_date <= DATE '2026-12-31';
+  semantic_query: SELECT MEASURE(revenue.revenue_cents) FROM revenue WHERE revenue.revenue_year = 2026;
+- id: fin-rev-002
+  question: What was MRR as of 2026-12-01?
+  product: finance-revenue
+  measure_or_metric: mrr_cents
+  expected_value: 25915600
+  unit: cents
+  sql: |-
+    SELECT SUM(s.mrr_cents) FROM fin_src.subscriptions s JOIN fin_src.accounts a USING (account_id)
+    WHERE NOT a.is_test AND s.start_date <= DATE '2026-12-01' AND (s.end_date IS NULL OR s.end_date > DATE '2026-12-01');
+  semantic_query: SELECT MEASURE(subscriptions.mrr_cents) FROM subscriptions;
+- id: fin-rev-003
+  question: What was revenue churn (churned MRR) for the quarter ending 2026-12-01?
+  product: finance-revenue
+  measure_or_metric: churned_mrr_cents
+  expected_value: 1644700
+  unit: cents
+  sql: |-
+    SELECT SUM(s.mrr_cents) FROM fin_src.subscriptions s JOIN fin_src.accounts a USING (account_id)
+    WHERE NOT a.is_test AND s.end_date > DATE '2026-09-01' AND s.end_date <= DATE '2026-12-01';
+  semantic_query: SELECT MEASURE(subscriptions.churned_mrr_cents) FROM subscriptions WHERE subscriptions.churn_quarter_end = TIMESTAMP '2026-12-01';
+- id: fin-rev-004
+  question: What was the revenue churn rate for the quarter ending 2026-12-01?
+  product: finance-revenue
+  measure_or_metric: revenue_churn_rate
+  expected_value: 0.060126
+  unit: fraction (churned MRR / opening MRR of 27354000 cents); 0.060126 = 6.01 percent
+  sql: |-
+    SELECT ROUND(SUM(s.mrr_cents) FILTER (WHERE s.end_date > DATE '2026-09-01' AND s.end_date <= DATE '2026-12-01')::numeric
+      / SUM(s.mrr_cents) FILTER (WHERE s.start_date <= DATE '2026-09-01' AND (s.end_date IS NULL OR s.end_date > DATE '2026-09-01')), 6)
+    FROM fin_src.subscriptions s JOIN fin_src.accounts a USING (account_id) WHERE NOT a.is_test;
+  semantic_query: SELECT MEASURE(revenue_churn_quarterly.revenue_churn_rate) FROM revenue_churn_quarterly WHERE revenue_churn_quarterly.period_end = TIMESTAMP '2026-12-01';
+- id: fin-rev-005
+  question: How many paying accounts do we have?
+  product: finance-revenue
+  measure_or_metric: account_count
+  expected_value: 882
+  unit: accounts
+  sql: SELECT COUNT(*) FROM fin_src.accounts WHERE NOT is_test;
+  semantic_query: SELECT MEASURE(accounts.account_count) FROM accounts;
+- id: fin-rev-006
+  question: How many paying accounts are active (have a live subscription) as of 2026-12-01?
+  product: finance-revenue
+  measure_or_metric: active_accounts
+  expected_value: 608
+  unit: accounts
+  sql: |-
+    SELECT COUNT(DISTINCT s.account_id) FROM fin_src.subscriptions s JOIN fin_src.accounts a USING (account_id)
+    WHERE NOT a.is_test AND s.start_date <= DATE '2026-12-01' AND (s.end_date IS NULL OR s.end_date > DATE '2026-12-01');
+  semantic_query: SELECT MEASURE(accounts.active_accounts) FROM accounts;
+- id: fin-rev-007
+  question: What was average recognized revenue per paying account in 2026?
+  product: finance-revenue
+  measure_or_metric: average_revenue_per_account_cents
+  expected_value: 377001
+  unit: cents
+  sql: |-
+    SELECT (SUM(net) / COUNT(DISTINCT account_id))::bigint FROM (
+    SELECT i.account_id, i.amount_cents - COALESCE(r.refunded,0) AS net
+    FROM fin_src.invoices i JOIN fin_src.accounts a ON a.account_id = i.account_id AND NOT a.is_test
+    LEFT JOIN (SELECT invoice_id, SUM(amount_cents) AS refunded FROM fin_src.refunds GROUP BY invoice_id) r ON r.invoice_id = i.invoice_id
+    WHERE i.invoice_date >= DATE '2026-01-01' AND i.invoice_date <= DATE '2026-12-31') x;
+  semantic_query: SELECT MEASURE(revenue.average_revenue_per_account_cents) FROM revenue WHERE revenue.revenue_year = 2026;
+- id: fin-rev-008
+  question: What was recognized revenue in 2026-Q3?
+  product: finance-revenue
+  measure_or_metric: revenue_cents
+  expected_value: 80748200
+  unit: cents
+  sql: |-
+    SELECT SUM(i.amount_cents - COALESCE(r.refunded,0))
+    FROM fin_src.invoices i JOIN fin_src.accounts a ON a.account_id = i.account_id AND NOT a.is_test
+    LEFT JOIN (SELECT invoice_id, SUM(amount_cents) AS refunded FROM fin_src.refunds GROUP BY invoice_id) r ON r.invoice_id = i.invoice_id
+    WHERE i.invoice_date >= DATE '2026-07-01' AND i.invoice_date <= DATE '2026-09-30';
+  semantic_query: SELECT MEASURE(revenue.revenue_cents) FROM revenue WHERE revenue.revenue_quarter = '2026-Q3';
+- id: fin-rev-009
+  question: What was net new MRR (new minus churned) in November 2026?
+  product: finance-revenue
+  measure_or_metric: net_new_mrr_in_period_cents
+  expected_value: -418500
+  unit: cents
+  sql: |-
+    SELECT COALESCE(SUM(s.mrr_cents) FILTER (WHERE s.start_date BETWEEN DATE '2026-11-01' AND DATE '2026-11-30'),0)
+     - COALESCE(SUM(s.mrr_cents) FILTER (WHERE s.end_date BETWEEN DATE '2026-11-01' AND DATE '2026-11-30'),0)
+    FROM fin_src.subscriptions s JOIN fin_src.accounts a USING (account_id) WHERE NOT a.is_test;
+  semantic_query: SELECT MEASURE(mrr_movement.net_new_mrr_in_period_cents) FROM mrr_movement WHERE mrr_movement.month_start = TIMESTAMP '2026-11-01';

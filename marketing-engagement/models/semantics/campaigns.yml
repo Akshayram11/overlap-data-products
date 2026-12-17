@@ -1,0 +1,84 @@
+kind: semantic
+name: campaigns
+depends_on: mkt_gold.campaign_performance
+owner: akshaychametmdcio
+description: Marketing campaigns with touches and contacts reached (one row per campaign, grain campaign_id).
+tags:
+  - marketing
+  - campaigns
+terms:
+  - glossary.campaign
+
+ai_context:
+  instructions:
+    - Use for campaign counts, budget, channel and per-campaign reach. For reach across several campaigns use touches.reached_contacts.
+  synonyms:
+    - marketing campaigns
+    - programs
+    - promotions
+  caveats:
+    - contacts_reached is per campaign; summing it across campaigns double counts contacts reached by more than one campaign.
+    - Reach includes test contacts.
+  examples:
+    - description: campaigns per channel
+      format: sql
+      query: |
+        SELECT campaigns.channel, MEASURE(campaigns.campaigns_count)
+        FROM campaigns
+        GROUP BY 1;
+
+dimensions:
+  - name: campaign_id
+    behavior:
+      type: identifier
+  - name: name
+  - name: channel
+    behavior:
+      type: categorical
+  - name: start_date
+  - name: end_date
+  - name: budget_dollars
+  - name: touches
+  - name: sends
+  - name: opens
+  - name: clicks
+  - name: contacts_reached
+    description: Distinct contacts reached by this campaign (per-campaign value, not additive)
+
+measures:
+  - name: campaigns_count
+    type: count
+    description: Number of campaigns
+    ai_context:
+      synonyms:
+        - number of campaigns
+        - campaign count
+    tags:
+      - campaigns
+    terms:
+      - glossary.campaign
+
+  - name: total_budget_dollars
+    type: sum
+    expression: "{campaigns.budget_dollars}"
+    description: Total campaign budget in dollars
+    tags:
+      - campaigns
+
+  - name: total_touches
+    type: sum
+    expression: "{campaigns.touches}"
+    description: Total touches across the selected campaigns
+    behavior:
+      type: flow
+
+  - name: avg_contacts_reached_per_campaign
+    type: avg
+    expression: "{campaigns.contacts_reached}"
+    description: Average distinct contacts reached per campaign
+
+joins:
+  - name: touches
+    type: one_to_many
+    skip_for_bi: true
+    "on": campaign_id

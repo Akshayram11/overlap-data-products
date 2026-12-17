@@ -1,0 +1,135 @@
+kind: semantic
+name: accounts
+depends_on: fin_gold.accounts
+description: >
+  Paying accounts of the finance-revenue product. A Customer here is a paying ACCOUNT.
+  Money is in CENTS. Test accounts are excluded from every measure by default.
+
+ai_context:
+  instructions: >
+    Use this model for questions about paying accounts (finance customers): how many there are,
+    how many are active (have an active subscription on the as_of_date 2026-12-01), and current MRR
+    per account. Every measure already excludes test accounts (is_test = TRUE).
+    All money columns and measures are in CENTS; divide by 100 for dollars.
+  synonyms:
+    - customers
+    - clients
+    - paying accounts
+    - billing accounts
+  caveats:
+    - A customer in this product is a paying account, not a person, lead or marketing contact.
+    - Amounts are in CENTS (divide by 100 for dollars).
+    - Test accounts are excluded from all measures; use the test_accounts segment to inspect them.
+    - Active means an active subscription on the as_of_date 2026-12-01, not a recent login or purchase.
+    - Revenue churn (lost MRR) is not customer churn; do not use this product for logo/customer churn rates.
+  examples:
+    - description: how many paying accounts do we have
+      format: sql
+      query: |
+        SELECT MEASURE(accounts.account_count) FROM accounts;
+    - description: active accounts by region
+      format: sql
+      query: |
+        SELECT accounts.region, MEASURE(accounts.active_accounts) FROM accounts GROUP BY 1;
+
+dimensions:
+  - name: account_id
+    behavior:
+      type: identifier
+  - name: region
+    description: Account region (north, south, east, west)
+    behavior:
+      type: categorical
+    ai_context:
+      synonyms:
+        - territory
+        - area
+  - name: is_active
+    description: TRUE if the account has an active subscription on as_of_date (2026-12-01)
+  - name: is_test
+    description: TRUE for internal test accounts
+  - name: legal_name
+  - name: billing_email
+  - name: current_mrr_cents
+    description: MRR of the account in CENTS as of 2026-12-01
+  - name: subscription_count
+    description: Number of subscriptions the account has had
+  - name: lifetime_revenue_cents
+    description: Recognized revenue (invoiced minus refunded) in CENTS since opening
+  - name: opened_at
+    description: Date the account was opened
+    granularities:
+      - name: month
+        interval: 1 month
+      - name: quarter
+        interval: 3 month
+
+measures:
+  - name: account_count
+    type: count_distinct
+    expression: "{accounts.account_id}"
+    filters:
+      - "is_test = FALSE"
+    description: Number of paying accounts (customers), test accounts excluded
+    ai_context:
+      synonyms:
+        - number of customers
+        - paying accounts
+        - customer count
+      caveats:
+        - Counts paying accounts ever opened, active or not; use active_accounts for accounts with live MRR.
+    terms:
+      - glossary.customer
+
+  - name: active_accounts
+    type: count_distinct
+    expression: "{accounts.account_id}"
+    filters:
+      - "is_test = FALSE"
+      - "is_active = TRUE"
+    description: Paying accounts with an active subscription on as_of_date 2026-12-01, test accounts excluded
+    ai_context:
+      synonyms:
+        - active customers
+        - live accounts
+      caveats:
+        - Evaluated on the as_of_date 2026-12-01.
+    terms:
+      - glossary.customer
+
+  - name: current_mrr_total_cents
+    type: sum
+    expression: "{accounts.current_mrr_cents}"
+    filters:
+      - "is_test = FALSE"
+    description: Sum of account MRR in CENTS on as_of_date 2026-12-01, test accounts excluded
+    ai_context:
+      synonyms:
+        - MRR by account
+        - current MRR
+      caveats:
+        - Amounts are in CENTS.
+    terms:
+      - glossary.mrr
+
+segments:
+  - name: currently_active
+    expression: "is_active = TRUE AND is_test = FALSE"
+    description: Paying accounts with an active subscription on as_of_date, test accounts excluded
+  - name: test_accounts
+    expression: "is_test = TRUE"
+    description: Internal test accounts (excluded from all measures by default)
+
+joins:
+  - name: subscriptions
+    type: one_to_many
+    on: account_id
+  - name: revenue
+    type: one_to_many
+    on: account_id
+
+tags:
+  - finance
+  - accounts
+terms:
+  - glossary.customer

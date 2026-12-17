@@ -1,0 +1,77 @@
+kind: semantic
+name: revenue_churn_quarterly
+depends_on: fin_gold.revenue_churn_quarterly
+description: >
+  Quarterly REVENUE churn in CENTS: 3-month windows ending on 2026-12-01 and every 3 months before it.
+  Test accounts excluded. revenue_churn_rate = churned MRR / opening MRR.
+
+ai_context:
+  instructions: >
+    Use for revenue churn rate and churned MRR of a quarter. The headline quarter ends 2026-12-01
+    (period_end = 2026-12-01, is_headline = TRUE). revenue_churn_rate is a fraction (0.06 = 6 percent)
+    equal to churned_mrr_cents / opening_mrr_cents. Money in CENTS.
+  synonyms:
+    - quarterly revenue churn
+    - MRR churn rate
+    - revenue churn rate
+  caveats:
+    - This is revenue churn of MRR. It is NOT customer (logo) churn and not sales churn.
+    - Amounts in CENTS.
+    - Query one quarter at a time; rates must not be averaged or summed across quarters.
+  examples:
+    - description: revenue churn rate for the quarter ending 2026-12-01
+      format: sql
+      query: |
+        SELECT MEASURE(revenue_churn_quarterly.revenue_churn_rate) FROM revenue_churn_quarterly
+        WHERE revenue_churn_quarterly.period_end = TIMESTAMP '2026-12-01';
+
+dimensions:
+  - name: opening_mrr_cents
+    description: MRR in CENTS active at the start of the quarter
+  - name: churned_mrr_cents
+    description: MRR in CENTS of subscriptions that ended in the quarter
+  - name: period_end
+    description: Last day of the 3-month window
+    granularities:
+      - name: quarter
+        interval: 3 month
+  - name: is_headline
+    description: TRUE for the quarter ending on as_of_date 2026-12-01
+
+measures:
+  - name: quarter_opening_mrr_cents
+    type: sum
+    expression: "{revenue_churn_quarterly.opening_mrr_cents}"
+    description: MRR in CENTS active at the start of the quarter (select a single quarter)
+  - name: quarter_churned_mrr_cents
+    type: sum
+    expression: "{revenue_churn_quarterly.churned_mrr_cents}"
+    description: Revenue churn in CENTS, MRR of subscriptions ended in the quarter
+    ai_context:
+      synonyms:
+        - revenue churn
+        - MRR churn
+    terms:
+      - glossary.revenue_churn
+  - name: revenue_churn_rate
+    type: number
+    expression: "{revenue_churn_quarterly.quarter_churned_mrr_cents} / NULLIF({revenue_churn_quarterly.quarter_opening_mrr_cents}, 0)"
+    description: Revenue churn rate = churned_mrr_cents / opening_mrr_cents for a single quarter (fraction)
+    ai_context:
+      synonyms:
+        - revenue churn rate
+        - MRR churn rate
+      caveats:
+        - Revenue churn, not customer or logo churn.
+        - Select a single quarter.
+
+segments:
+  - name: headline_quarter
+    expression: "is_headline = TRUE"
+    description: The quarter ending 2026-12-01
+
+tags:
+  - finance
+  - revenue-churn
+terms:
+  - glossary.revenue_churn

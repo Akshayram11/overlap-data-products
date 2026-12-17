@@ -1,0 +1,21 @@
+kind: metric
+name: revenue_churn_rate
+measure: revenue_churn_quarterly.revenue_churn_rate
+ts: revenue_churn_quarterly.period_end
+granularity: quarter
+description: Revenue churn rate per quarter = churned MRR / opening MRR (fraction). Not customer churn.
+ai_context:
+  instructions: >
+    Quarterly revenue churn rate of MRR. The headline quarter ends 2026-12-01. This is a revenue
+    (MRR) concept, different from customer or logo churn.
+  synonyms:
+    - MRR churn rate
+    - revenue churn rate
+  caveats:
+    - Revenue churn, not customer churn.
+    - Fraction, not percent.
+tags:
+  - finance
+  - revenue-churn
+terms:
+  - glossary.revenue_churn

@@ -1,0 +1,69 @@
+kind: semantic
+name: mrr_movement
+depends_on: fin_gold.monthly_mrr_movement
+description: Monthly MRR movement in CENTS (opening, new, churned, closing). Test accounts are excluded inside the table.
+
+ai_context:
+  instructions: >
+    Monthly MRR bridge for paying accounts. churned_mrr_cents here is REVENUE churn (MRR of subscriptions
+    ended in the month). Money in CENTS. Test accounts excluded. The last month (2026-12) is partial (ends 2026-12-01).
+  synonyms:
+    - MRR bridge
+    - MRR waterfall
+    - net new MRR
+  caveats:
+    - Amounts in CENTS.
+    - Revenue churn only; not customer or logo churn.
+    - opening and closing MRR are point-in-time balances; do not sum across months.
+
+dimensions:
+  - name: new_mrr_cents
+  - name: churned_mrr_cents
+  - name: net_new_mrr_cents
+  - name: churned_subscriptions
+  - name: month_start
+    description: First day of the month
+    granularities:
+      - name: month
+        interval: 1 month
+      - name: quarter
+        interval: 3 month
+
+measures:
+  - name: new_mrr_in_period_cents
+    type: sum
+    expression: "{mrr_movement.new_mrr_cents}"
+    description: MRR in CENTS of subscriptions started in the period
+    behavior:
+      type: flow
+  - name: churned_mrr_in_period_cents
+    type: sum
+    expression: "{mrr_movement.churned_mrr_cents}"
+    description: Revenue churn in CENTS, MRR of subscriptions ended in the period
+    behavior:
+      type: flow
+    ai_context:
+      synonyms:
+        - revenue churn
+        - MRR churn
+      caveats:
+        - Revenue churn, not customer churn.
+    terms:
+      - glossary.revenue_churn
+  - name: net_new_mrr_in_period_cents
+    type: sum
+    expression: "{mrr_movement.net_new_mrr_cents}"
+    description: New minus churned MRR in CENTS
+    behavior:
+      type: flow
+  - name: churned_subscriptions_in_period
+    type: sum
+    expression: "{mrr_movement.churned_subscriptions}"
+    description: Subscriptions ended in the period
+
+tags:
+  - finance
+  - mrr
+terms:
+  - glossary.mrr
+  - glossary.revenue_churn

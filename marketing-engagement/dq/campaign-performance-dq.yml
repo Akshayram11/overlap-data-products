@@ -1,0 +1,39 @@
+kind: dq
+name: campaign_performance_dq
+depends_on: mkt_gold.campaign_performance
+expectations:
+- expectation: expect_table_row_count_to_be_between
+  min_value: 12
+  max_value: 12
+  meta:
+    dimension: completeness
+- expectation: vulcan_metric
+  metric: duplicate_count
+  operator: '='
+  threshold: 0
+  column: campaign_id
+  meta:
+    dimension: uniqueness
+- expectation: vulcan_metric
+  metric: missing_count
+  operator: '='
+  threshold: 0
+  column: name
+  meta:
+    dimension: completeness
+- expectation: unexpected_rows_expectation
+  unexpected_rows_query: |-
+    SELECT campaign_id FROM mkt_gold.campaign_performance
+    WHERE contacts_reached > touches
+  meta:
+    name: reach_not_above_touches
+    dimension: consistency
+    description: Contacts reached cannot exceed touches
+- expectation: unexpected_rows_expectation
+  unexpected_rows_query: |-
+    SELECT campaign_id FROM mkt_gold.campaign_performance
+    WHERE touches <> sends + opens + clicks
+  meta:
+    name: touch_types_add_up
+    dimension: consistency
+    description: touches = sends + opens + clicks

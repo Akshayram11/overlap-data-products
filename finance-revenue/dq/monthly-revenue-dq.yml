@@ -1,0 +1,23 @@
+kind: dq
+name: gold_monthly_revenue_dq
+depends_on: fin_gold.monthly_revenue
+profiles: [net_revenue_cents]
+expectations:
+  - expectation: expect_column_values_to_not_be_null
+    column: net_revenue_cents
+    meta: {name: revenue_required, dimension: completeness, description: "Revenue in cents is present"}
+  - expectation: expect_column_values_to_be_between
+    column: net_revenue_cents
+    min_value: 0
+    meta: {name: revenue_non_negative, dimension: validity, description: "Net revenue in cents is never negative (refunds never exceed invoices)"}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT * FROM fin_gold.monthly_revenue
+      WHERE net_revenue_cents <> invoiced_amount_cents - refunded_amount_cents
+    meta: {name: revenue_is_invoiced_minus_refunded, dimension: accuracy, description: "revenue = invoiced - refunded"}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT 1 WHERE (SELECT SUM(net_revenue_cents) FROM fin_gold.monthly_revenue)
+        <> (SELECT SUM(i.amount_cents) FROM fin_src.invoices i)
+           - (SELECT COALESCE(SUM(r.amount_cents), 0) FROM fin_src.refunds r)
+    meta: {name: reconciles_to_source, dimension: accuracy, description: "Total revenue equals source invoices minus refunds"}

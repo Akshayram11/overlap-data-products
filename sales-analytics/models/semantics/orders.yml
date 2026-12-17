@@ -1,0 +1,200 @@
+kind: semantic
+name: orders
+depends_on: sales_gold.orders_fact
+owner: akshaychametmdcio
+description: >
+  Order fact with revenue defined as order amounts net of refunds, in dollars, test accounts excluded.
+tags:
+  - sales
+  - orders
+  - revenue
+terms:
+  - glossary.revenue
+  - glossary.customer
+
+ai_context:
+  instructions: >
+    Use this model for revenue, order counts and average order value of the sales business.
+    Revenue = order amounts net of refunds, in dollars, test accounts excluded. Refunds are netted against the
+    original order (attributed to the order date). Use order_date or order_month for time, region for geography.
+    Join to customers for customer attributes (signup cohort month, active or churned status).
+  synonyms:
+    - sales
+    - transactions
+    - purchases
+    - bookings
+  caveats:
+    - All amounts are in dollars.
+    - Test accounts are excluded from all measures.
+    - Revenue is net of refunds; use gross_revenue for the amount before refunds.
+  examples:
+    - description: total revenue in 2026 by region
+      format: sql
+      query: |
+        SELECT
+          orders.region,
+          MEASURE(orders.revenue)
+        FROM orders
+        WHERE orders.order_date >= '2026-01-01' AND orders.order_date < '2027-01-01'
+        GROUP BY 1;
+    - description: average order value
+      format: sql
+      query: |
+        SELECT MEASURE(orders.average_order_value)
+        FROM orders;
+    - description: monthly revenue (REST API)
+      format: rest
+      query: |
+        {
+          "measures": ["orders.revenue"],
+          "timeDimensions": [
+            { "dimension": "orders.order_date", "granularity": "month" }
+          ]
+        }
+
+dimensions:
+  - name: order_id
+    description: Order identifier
+    public: true
+    behavior:
+      type: identifier
+  - name: customer_id
+    description: Buyer account identifier
+    behavior:
+      type: identifier
+    terms:
+      - glossary.customer
+  - name: order_date
+    description: Order date
+    granularities:
+      - name: day
+        interval: 1 day
+      - name: month
+        interval: 1 month
+      - name: year
+        interval: 1 year
+  - name: order_month
+    description: First day of the order month
+    granularities:
+      - name: month
+        interval: 1 month
+  - name: status
+    description: Order status (completed or shipped)
+    behavior:
+      type: categorical
+  - name: region
+    description: Region of the buyer (north, south, east, west)
+    behavior:
+      type: categorical
+    ai_context:
+      synonyms:
+        - territory
+        - sales region
+  - name: is_test
+    description: True when the buyer is a test account (excluded from all measures)
+    behavior:
+      type: categorical
+  - name: is_refunded
+    description: True when the order has at least one refund
+    behavior:
+      type: categorical
+  - name: gross_amount_dollars
+    description: Order amount in dollars before refunds
+  - name: refunded_amount_dollars
+    description: Refunded amount in dollars
+  - name: net_revenue_dollars
+    description: Order amount net of refunds, in dollars
+    terms:
+      - glossary.revenue
+  - name: line_count
+    description: Number of order lines
+  - name: units
+    description: Total units on the order
+
+measures:
+  - name: revenue
+    type: sum
+    expression: "{orders.net_revenue_dollars}"
+    filters:
+      - "is_test = FALSE"
+    description: Revenue = order amounts net of refunds, in dollars, test accounts excluded
+    ai_context:
+      instructions: Official revenue of the sales business, in dollars, net of refunds, test accounts excluded.
+      synonyms:
+        - net revenue
+        - sales revenue
+        - net sales
+        - total revenue
+      caveats:
+        - In dollars. Refunds already deducted. Test accounts excluded.
+    tags: [revenue, headline]
+    terms: [glossary.revenue]
+
+  - name: gross_revenue
+    type: sum
+    expression: "{orders.gross_amount_dollars}"
+    filters:
+      - "is_test = FALSE"
+    description: Order amounts before refunds, in dollars, test accounts excluded
+    ai_context:
+      synonyms:
+        - gross sales
+        - revenue before refunds
+    tags: [revenue]
+    terms: [glossary.revenue]
+
+  - name: refunded_amount
+    type: sum
+    expression: "{orders.refunded_amount_dollars}"
+    filters:
+      - "is_test = FALSE"
+    description: Refunds in dollars against orders (test accounts excluded)
+    ai_context:
+      synonyms:
+        - refunds
+        - returns
+    tags: [revenue, refunds]
+    terms: [glossary.revenue]
+
+  - name: order_count
+    type: count_distinct
+    expression: "{orders.order_id}"
+    filters:
+      - "is_test = FALSE"
+    description: Number of orders, test accounts excluded
+    ai_context:
+      synonyms:
+        - number of orders
+        - orders
+    tags: [orders, headline]
+
+  - name: average_order_value
+    type: number
+    expression: "SUM(CASE WHEN {orders.is_test} = FALSE THEN {orders.net_revenue_dollars} END) / NULLIF(COUNT(DISTINCT CASE WHEN {orders.is_test} = FALSE THEN {orders.order_id} END), 0)"
+    description: Average order value in dollars = revenue (net of refunds) divided by order count, test accounts excluded
+    ai_context:
+      instructions: AOV is net revenue per order, in dollars. Recompute from revenue and order_count when aggregating groups.
+      synonyms:
+        - AOV
+        - average basket
+        - average order size
+      caveats:
+        - Net of refunds, in dollars, test accounts excluded.
+    tags: [orders, ratio]
+    terms: [glossary.revenue]
+
+segments:
+  - name: refunded_orders
+    expression: "is_refunded = TRUE"
+    description: Orders with at least one refund
+    ai_context:
+      synonyms:
+        - returned orders
+
+joins:
+  - name: customers
+    type: many_to_one
+    on: customer_id
+    skip_for_bi: true
+    ai_context:
+      instructions: Join to customers for signup cohort month, active or churned status and other customer attributes.

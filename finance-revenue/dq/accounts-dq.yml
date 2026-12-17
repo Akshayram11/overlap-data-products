@@ -1,0 +1,27 @@
+kind: dq
+name: gold_accounts_dq
+depends_on: fin_gold.accounts
+profiles: [region, current_mrr_cents]
+expectations:
+  - expectation: expect_table_row_count_to_equal
+    value: 900
+    meta: {name: nine_hundred_paying_accounts, dimension: completeness, description: "Shared population yields exactly 900 paying accounts"}
+  - expectation: expect_column_values_to_be_unique
+    column: account_id
+    meta: {name: unique_account_id, dimension: uniqueness, description: "One row per account"}
+  - expectation: expect_column_values_to_not_be_null
+    column: region
+    meta: {name: region_required, dimension: completeness, description: "Every account has a region"}
+  - expectation: expect_column_values_to_be_in_set
+    column: region
+    value_set: [north, south, east, west]
+    meta: {name: valid_region, dimension: validity, description: "Region is one of the four regions"}
+  - expectation: expect_column_values_to_be_between
+    column: current_mrr_cents
+    min_value: 0
+    meta: {name: current_mrr_non_negative, dimension: validity, description: "MRR in cents is never negative"}
+  - expectation: unexpected_rows_expectation
+    unexpected_rows_query: |
+      SELECT * FROM fin_gold.accounts
+      WHERE (is_active AND current_mrr_cents <= 0) OR (NOT is_active AND current_mrr_cents <> 0)
+    meta: {name: active_flag_matches_mrr, dimension: consistency, description: "is_active iff current MRR is positive"}

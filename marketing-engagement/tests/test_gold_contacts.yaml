@@ -1,0 +1,34 @@
+test_gold_contacts_active_and_logo_churn:
+  model: mkt_gold.contacts
+  inputs:
+    mkt_silver.contacts:
+      rows:
+        - {contact_id: 1, email: person0001@example.test, name: Contact 1, region: south, created_at: '2025-03-01 08:00:00', is_test: false}
+        - {contact_id: 2, email: person0002@example.test, name: Contact 2, region: east, created_at: '2025-03-02 08:00:00', is_test: false}
+        - {contact_id: 3, email: person0003@example.test, name: Contact 3, region: west, created_at: '2025-03-03 08:00:00', is_test: false}
+        - {contact_id: 4, email: person0004@example.test, name: Contact 4, region: north, created_at: '2025-03-04 08:00:00', is_test: false}
+        - {contact_id: 50, email: person0050@example.test, name: Contact 50, region: east, created_at: '2025-03-05 08:00:00', is_test: true}
+    mkt_gold.logins:
+      rows:
+        # contact 1: active (login 6 days ago) with an older login too
+        - {login_id: 1, contact_id: 1, login_at: '2026-11-25 10:00:00', login_date: '2026-11-25', days_before_as_of: 6, in_last_30d: true, in_last_60d: true}
+        - {login_id: 2, contact_id: 1, login_at: '2026-05-01 10:00:00', login_date: '2026-05-01', days_before_as_of: 214, in_last_30d: false, in_last_60d: false}
+        # contact 2: churned user (only login 122 days ago)
+        - {login_id: 3, contact_id: 2, login_at: '2026-08-01 10:00:00', login_date: '2026-08-01', days_before_as_of: 122, in_last_30d: false, in_last_60d: false}
+        # contact 3: cooling (47 days ago): neither active nor churned
+        - {login_id: 4, contact_id: 3, login_at: '2026-10-15 10:00:00', login_date: '2026-10-15', days_before_as_of: 47, in_last_30d: false, in_last_60d: true}
+        # contact 4 and test contact 50 never logged in
+    mkt_silver.campaign_touches:
+      rows:
+        - {touch_id: 1, contact_id: 1, campaign_id: 1, touched_at: '2025-03-10 12:00:00', touch_type: sent}
+        - {touch_id: 2, contact_id: 1, campaign_id: 2, touched_at: '2025-04-10 12:00:00', touch_type: sent}
+  outputs:
+    query:
+      rows:
+        - {contact_id: 1, has_ever_logged_in: true, is_active: true, is_churned_user: false, login_count: 2, logins_last_30d: 1, logins_last_60d: 1, days_since_last_login: 6, touch_count: 2, campaigns_reached: 2, is_test: false}
+        - {contact_id: 2, has_ever_logged_in: true, is_active: false, is_churned_user: true, login_count: 1, logins_last_30d: 0, logins_last_60d: 0, days_since_last_login: 122, touch_count: 0, campaigns_reached: 0, is_test: false}
+        - {contact_id: 3, has_ever_logged_in: true, is_active: false, is_churned_user: false, login_count: 1, logins_last_30d: 0, logins_last_60d: 1, days_since_last_login: 47, touch_count: 0, campaigns_reached: 0, is_test: false}
+        - {contact_id: 4, has_ever_logged_in: false, is_active: false, is_churned_user: false, login_count: 0, logins_last_30d: 0, logins_last_60d: 0, touch_count: 0, campaigns_reached: 0, is_test: false}
+        - {contact_id: 50, has_ever_logged_in: false, is_active: false, is_churned_user: false, login_count: 0, logins_last_30d: 0, logins_last_60d: 0, touch_count: 0, campaigns_reached: 0, is_test: true}
+      partial: true
+      ordered: false

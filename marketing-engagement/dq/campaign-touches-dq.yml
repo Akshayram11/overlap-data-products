@@ -1,0 +1,24 @@
+kind: dq
+name: campaign_touches_dq
+depends_on: mkt_gold.campaign_touches
+expectations:
+- expectation: expect_table_row_count_to_be_between
+  min_value: 1
+  meta:
+    dimension: completeness
+- expectation: vulcan_metric
+  metric: duplicate_count
+  operator: '='
+  threshold: 0
+  column: touch_id
+  meta:
+    dimension: uniqueness
+- expectation: unexpected_rows_expectation
+  unexpected_rows_query: |-
+    SELECT t.touch_id FROM mkt_gold.campaign_touches t
+    JOIN mkt_silver.campaigns k ON k.campaign_id = t.campaign_id
+    WHERE t.touched_date NOT BETWEEN k.start_date AND k.end_date
+  meta:
+    name: touch_outside_campaign_window
+    dimension: validity
+    description: Touches must fall inside the campaign window

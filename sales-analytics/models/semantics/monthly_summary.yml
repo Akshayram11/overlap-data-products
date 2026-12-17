@@ -1,0 +1,88 @@
+kind: semantic
+name: monthly_summary
+depends_on: sales_gold.monthly_summary
+owner: akshaychametmdcio
+description: Monthly churn and revenue summary (point-in-time churn at month end, revenue by order month), test accounts excluded, dollars.
+tags:
+  - sales
+  - churn
+  - revenue
+terms:
+  - glossary.churn
+  - glossary.revenue
+
+ai_context:
+  instructions: >
+    Month-by-month time series of churn and revenue. Customer counts are point-in-time at each month end
+    (churn = no order in the 90 days up to that date); the last row (2026-12) is as of 2026-12-01 and equals
+    the official churn. Revenue columns are flows for orders placed in the month, net of refunds, in dollars.
+    Always group by month_start; never sum customer counts or churn_rate across months.
+  synonyms:
+    - monthly trend
+    - churn trend
+    - monthly revenue
+  caveats:
+    - Customer counts are stocks (point-in-time), not additive across months.
+    - Test accounts excluded; amounts in dollars.
+  examples:
+    - description: churn rate by month
+      format: sql
+      query: |
+        SELECT
+          monthly_summary.month_start,
+          MEASURE(monthly_summary.month_end_churn_rate)
+        FROM monthly_summary
+        GROUP BY 1;
+
+dimensions:
+  - name: month_start
+    description: First day of the month
+    granularities:
+      - name: month
+        interval: 1 month
+  - name: period_end
+    description: Last day of the month capped at 2026-12-01; churn is measured as of this date
+  - name: customers_to_date
+    description: Customers (buyers, non-test) with a first order on or before period_end
+  - name: new_customers
+    description: Customers whose first order is in the month
+  - name: active_customers
+    description: Customers with an order in the 90 days up to period_end
+  - name: churned_customers
+    description: Customers with no order in the 90 days up to period_end
+  - name: churn_rate
+    description: churned_customers / customers_to_date at period_end
+    terms:
+      - glossary.churn
+  - name: order_count
+    description: Orders placed in the month
+  - name: gross_revenue_dollars
+    description: Order amounts before refunds in dollars
+  - name: refunded_dollars
+    description: Refunds in dollars against orders placed in the month
+  - name: net_revenue_dollars
+    description: Revenue in dollars net of refunds
+    terms:
+      - glossary.revenue
+
+measures:
+  - name: monthly_revenue
+    type: sum
+    expression: "{monthly_summary.net_revenue_dollars}"
+    description: Revenue (net of refunds, dollars, test excluded) for orders placed in the month
+    ai_context:
+      synonyms:
+        - revenue by month
+    terms: [glossary.revenue]
+  - name: monthly_orders
+    type: sum
+    expression: "{monthly_summary.order_count}"
+    description: Orders placed in the month (test excluded)
+  - name: month_end_churn_rate
+    type: max
+    expression: "{monthly_summary.churn_rate}"
+    description: Churn rate at month end. Meaningful per month bucket only (one row per month); never aggregate across months.
+    ai_context:
+      caveats:
+        - Query grouped by month_start. The value for 2026-12 is the official churn rate as of 2026-12-01.
+    terms: [glossary.churn]

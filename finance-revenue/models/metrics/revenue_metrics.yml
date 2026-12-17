@@ -1,0 +1,18 @@
+kind: metric
+name: monthly_revenue_metric
+measure: revenue.revenue_cents
+ts: revenue.revenue_month
+granularity: month
+description: Recognized revenue in CENTS per invoice month (invoiced net of refunds, test accounts excluded)
+ai_context:
+  instructions: Monthly recognized revenue in CENTS. Divide by 100 for dollars.
+  synonyms:
+    - monthly revenue
+    - recognized revenue
+  caveats:
+    - Amounts in CENTS.
+tags:
+  - finance
+  - revenue
+terms:
+  - glossary.revenue

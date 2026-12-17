@@ -1,0 +1,32 @@
+kind: metric
+name: churn_rate
+measure: customers.churn_rate
+ts: customers.first_order_date
+granularity: month
+description: >
+  Churn rate = churned customers / customers with at least one order (test accounts excluded), as of 2026-12-01,
+  sliced by first-order cohort month. Churn means no order in the last 90 days.
+owner: akshaychametmdcio
+dimensions:
+  - name: region
+    ref: customers.region
+  - name: signup_month
+    ref: customers.signup_month
+tags:
+  - churn
+  - retention
+terms:
+  - glossary.churn
+  - glossary.customer
+ai_context:
+  instructions: >
+    Official churn rate of the sales business: customers with no order in the last 90 days divided by customers
+    with at least one order, test accounts excluded, as of 2026-12-01. The time axis is the first-order cohort
+    month, so each bucket is the share of that cohort that has churned by 2026-12-01.
+  synonyms:
+    - attrition rate
+    - customer churn
+    - lost customer rate
+  caveats:
+    - Test accounts excluded.
+    - Do not filter to the churned_customers_only segment when querying the rate; it would make the rate 100 percent.

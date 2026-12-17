@@ -1,0 +1,163 @@
+kind: semantic
+name: subscriptions
+depends_on: fin_gold.subscriptions
+description: >
+  Subscriptions of paying accounts. mrr_cents is in CENTS. MRR is measured on the as_of_date 2026-12-01.
+  Revenue churn is the MRR of subscriptions whose end_date falls in a period.
+
+ai_context:
+  instructions: >
+    Use for MRR (monthly recurring revenue) and revenue churn questions. mrr_cents is the MRR of
+    subscriptions active on 2026-12-01. churned_mrr_cents is REVENUE churn: the MRR of subscriptions whose
+    end_date falls in the period; slice by end_month, end_calendar_quarter or churn_quarter_end
+    (churn_quarter_end = '2026-12-01' is the headline quarter ending 2026-12-01, covering 2026-09-02 to 2026-12-01).
+    Test accounts are excluded from every measure. All money is in CENTS.
+  synonyms:
+    - recurring revenue
+    - MRR
+    - contracts
+    - plans
+  caveats:
+    - Amounts are in CENTS (divide by 100 for dollars).
+    - Test accounts are excluded from every measure.
+    - churned_mrr_cents is revenue churn (lost MRR), not customer churn and not logo churn. There is no plain "churn" measure here.
+    - mrr_cents is a snapshot on 2026-12-01; never sum it over time buckets.
+  examples:
+    - description: MRR as of 2026-12-01
+      format: sql
+      query: |
+        SELECT MEASURE(subscriptions.mrr_cents) FROM subscriptions;
+    - description: revenue churn (churned MRR) for the quarter ending 2026-12-01
+      format: sql
+      query: |
+        SELECT MEASURE(subscriptions.churned_mrr_cents) FROM subscriptions
+        WHERE subscriptions.churn_quarter_end = TIMESTAMP '2026-12-01';
+
+dimensions:
+  - name: subscription_id
+    behavior:
+      type: identifier
+  - name: account_id
+    behavior:
+      type: identifier
+  - name: region
+    behavior:
+      type: categorical
+  - name: plan
+    description: Plan tier (basic, pro, enterprise)
+    behavior:
+      type: categorical
+    ai_context:
+      synonyms:
+        - plan tier
+        - subscription tier
+  - name: is_active
+    description: TRUE if active on as_of_date 2026-12-01
+  - name: is_ended
+    description: TRUE if the subscription ended on or before as_of_date
+  - name: is_test
+  - name: subscription_mrr_cents
+    description: Subscription MRR in CENTS
+  - name: start_date
+    granularities:
+      - name: month
+        interval: 1 month
+      - name: quarter
+        interval: 3 month
+  - name: end_date
+    description: First day the subscription is no longer active; NULL while active
+    granularities:
+      - name: month
+        interval: 1 month
+      - name: quarter
+        interval: 3 month
+  - name: start_month
+  - name: end_month
+    description: Month in which the subscription ended (revenue churn month)
+  - name: end_calendar_quarter
+    description: Calendar quarter in which the subscription ended, for example 2026-Q3
+  - name: churn_quarter_end
+    description: End date of the 3-month revenue churn window; 2026-12-01 is the headline quarter
+
+measures:
+  - name: mrr_cents
+    type: sum
+    expression: "{subscriptions.subscription_mrr_cents}"
+    filters:
+      - "is_active = TRUE"
+      - "is_test = FALSE"
+    description: MRR in CENTS, sum of mrr_cents of subscriptions active on as_of_date 2026-12-01, test accounts excluded
+    ai_context:
+      synonyms:
+        - MRR
+        - monthly recurring revenue
+      caveats:
+        - Amounts are in CENTS.
+        - Snapshot on 2026-12-01, do not sum across time.
+    terms:
+      - glossary.mrr
+
+  - name: mrr_dollars
+    type: number
+    expression: "{subscriptions.mrr_cents} / 100.0"
+    description: MRR in DOLLARS (mrr_cents divided by 100)
+
+  - name: active_subscriptions
+    type: count_distinct
+    expression: "{subscriptions.subscription_id}"
+    filters:
+      - "is_active = TRUE"
+      - "is_test = FALSE"
+    description: Number of subscriptions active on as_of_date, test accounts excluded
+
+  - name: churned_mrr_cents
+    type: sum
+    expression: "{subscriptions.subscription_mrr_cents}"
+    filters:
+      - "end_date IS NOT NULL"
+      - "is_test = FALSE"
+    description: Revenue churn in CENTS, MRR of subscriptions whose end_date falls in the selected period, test accounts excluded
+    ai_context:
+      synonyms:
+        - revenue churn
+        - MRR churn
+        - churned MRR
+        - lost MRR
+      caveats:
+        - This is REVENUE churn (lost MRR), not customer churn and not logo churn.
+        - Amounts are in CENTS.
+        - Always slice by end_month, end_calendar_quarter or churn_quarter_end; without a period it covers all time.
+    terms:
+      - glossary.revenue_churn
+
+  - name: churned_subscriptions
+    type: count_distinct
+    expression: "{subscriptions.subscription_id}"
+    filters:
+      - "end_date IS NOT NULL"
+      - "is_test = FALSE"
+    description: Number of subscriptions that ended in the selected period (subscriptions, not accounts)
+
+segments:
+  - name: currently_active_subscriptions
+    expression: "is_active = TRUE AND is_test = FALSE"
+    description: Subscriptions active on as_of_date, test accounts excluded
+  - name: ended_subscriptions
+    expression: "is_ended = TRUE AND is_test = FALSE"
+    description: Subscriptions that ended on or before as_of_date, test accounts excluded
+  - name: headline_churn_quarter
+    expression: "churn_quarter_end = TIMESTAMP '2026-12-01'"
+    description: Subscriptions that ended in the quarter ending 2026-12-01
+
+joins:
+  - name: accounts
+    type: many_to_one
+    skip_for_bi: true
+    on: account_id
+
+tags:
+  - finance
+  - mrr
+terms:
+  - glossary.mrr
+  - glossary.revenue_churn

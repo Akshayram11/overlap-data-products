@@ -1,0 +1,26 @@
+test_subscription_status_and_churn_window:
+  model: fin_gold.subscriptions
+  inputs:
+    fin_silver.subscriptions:
+      columns:
+        subscription_id: int
+        account_id: int
+        plan: text
+        mrr_cents: bigint
+        start_date: date
+        end_date: date
+      rows:
+        - {subscription_id: 1, account_id: 10, plan: pro, mrr_cents: 19900, start_date: '2025-02-01', end_date: null}
+        - {subscription_id: 2, account_id: 10, plan: basic, mrr_cents: 4900, start_date: '2025-02-01', end_date: '2026-10-15'}
+        - {subscription_id: 3, account_id: 20, plan: enterprise, mrr_cents: 99900, start_date: '2025-02-01', end_date: '2026-06-10'}
+    fin_silver.accounts:
+      rows:
+        - {account_id: 10, legal_name: 'Account 10', billing_email: a@example.test, region: north, is_test: false, opened_at: '2025-02-01'}
+        - {account_id: 20, legal_name: 'Account 20', billing_email: b@example.test, region: south, is_test: true, opened_at: '2025-02-01'}
+  outputs:
+    query:
+      partial: true
+      rows:
+        - {subscription_id: 1, subscription_mrr_cents: 19900, is_active: true, is_ended: false, is_test: false}
+        - {subscription_id: 2, subscription_mrr_cents: 4900, is_active: false, is_ended: true, is_test: false, churn_quarter_end: '2026-12-01 00:00:00'}
+        - {subscription_id: 3, subscription_mrr_cents: 99900, is_active: false, is_ended: true, churn_quarter_end: '2026-09-01 00:00:00', is_test: true}

@@ -1,0 +1,214 @@
+name: finance-revenue
+display_name: Finance Revenue
+description: >
+  Finance view of revenue for paying accounts. A Customer here is a paying ACCOUNT.
+  Revenue is recognized revenue (invoiced amounts net of refunds) and all money is in CENTS.
+  MRR is the recurring revenue of subscriptions active on the as_of_date. Revenue churn is
+  the MRR of subscriptions that ended in a period, which is different from customer (logo)
+  churn defined by other products. Synthetic data, created by before_all.
+version: 1.0.0
+discoverable: true
+alignment: source_aligned
+domain: finance
+tags:
+  - finance
+  - revenue
+  - mrr
+  - revenue-churn
+  - subscriptions
+  - synthetic
+terms:
+  - glossary.customer
+  - glossary.revenue
+  - glossary.mrr
+  - glossary.revenue_churn
+
+ignore_patterns:
+  - "*-deploy.yaml"
+  - "local-dev/**"
+
+model_defaults:
+  dialect: postgres
+  start: '2025-01-01'
+  cron: '@daily'
+
+# Keep the committed default on the depot. Run locally with: vulcan --gateway local <command>
+gateways:
+  default:
+    connection:
+      type: depot
+      address: dataos://analyticspg
+  local:
+    connection:
+      type: postgres
+      host: 127.0.0.1
+      port: 55432
+      user: postgres
+      database: finance_dev
+      password: ""
+
+variables:
+  as_of_date: '2026-12-01'
+
+before_all:
+  - CREATE SCHEMA IF NOT EXISTS fin_src
+  - |
+    CREATE TABLE IF NOT EXISTS fin_src.accounts (
+      account_id    integer,
+      legal_name    text,
+      billing_email text,
+      region        text,
+      is_test       boolean,
+      opened_at     date
+    )
+  - |
+    CREATE TABLE IF NOT EXISTS fin_src.subscriptions (
+      subscription_id integer,
+      account_id      integer,
+      plan            text,
+      mrr_cents       bigint,
+      start_date      date,
+      end_date        date
+    )
+  - |
+    CREATE TABLE IF NOT EXISTS fin_src.invoices (
+      invoice_id   bigint,
+      account_id   integer,
+      invoice_date date,
+      amount_cents bigint
+    )
+  - |
+    CREATE TABLE IF NOT EXISTS fin_src.payments (
+      payment_id   bigint,
+      invoice_id   bigint,
+      paid_at      date,
+      amount_cents bigint
+    )
+  - |
+    CREATE TABLE IF NOT EXISTS fin_src.refunds (
+      refund_id    bigint,
+      invoice_id   bigint,
+      refund_date  date,
+      amount_cents bigint
+    )
+  # Shared population: person n = 1..3000; paying accounts are n % 3 = 0 and n <= 2700.
+  - |
+    INSERT INTO fin_src.accounts (account_id, legal_name, billing_email, region, is_test, opened_at)
+    SELECT
+      n,
+      'Account ' || n,
+      'person' || lpad(n::text, 4, '0') || '@example.test',
+      (ARRAY['north','south','east','west'])[1 + (n % 4)],
+      (n % 50 = 0),
+      DATE '2025-01-01' + (abs(hashtext('open' || n)::bigint) % 500)::int
+    FROM generate_series(1, 3000) AS n
+    WHERE n % 3 = 0 AND n <= 2700
+      AND NOT EXISTS (SELECT 1 FROM fin_src.accounts)
+  # First subscription per account (35 percent end between 2025-03-01 and 2026-12-01).
+  # Second (win-back) subscription for accounts with n % 27 = 0 whose first one ended.
+  - |
+    INSERT INTO fin_src.subscriptions (subscription_id, account_id, plan, mrr_cents, start_date, end_date)
+    WITH first_sub AS (
+      SELECT
+        a.account_id / 3 AS subscription_id,
+        a.account_id,
+        (ARRAY['basic','pro','enterprise'])[1 + (abs(hashtext('plan' || a.account_id)::bigint) % 3)] AS plan,
+        a.opened_at AS start_date,
+        CASE
+          WHEN abs(hashtext('churn' || a.account_id)::bigint) % 100 < 35
+           AND GREATEST(DATE '2025-03-01' + (abs(hashtext('endday' || a.account_id)::bigint) % 640)::int,
+                        a.opened_at + 45) <= DATE '2026-12-01'
+          THEN GREATEST(DATE '2025-03-01' + (abs(hashtext('endday' || a.account_id)::bigint) % 640)::int,
+                        a.opened_at + 45)
+        END AS end_date
+      FROM fin_src.accounts a
+    ),
+    first_priced AS (
+      SELECT
+        subscription_id, account_id, plan, start_date, end_date,
+        (CASE plan WHEN 'basic' THEN 4900 WHEN 'pro' THEN 19900 ELSE 99900 END
+          + 100 * (abs(hashtext('mrr' || account_id)::bigint) % 10))::bigint AS mrr_cents
+      FROM first_sub
+    ),
+    second_sub AS (
+      SELECT
+        10000 + subscription_id AS subscription_id,
+        account_id,
+        (ARRAY['basic','pro','enterprise'])[1 + (abs(hashtext('plan2' || account_id)::bigint) % 3)] AS plan,
+        end_date + 30 AS start_date,
+        NULL::date AS end_date
+      FROM first_priced
+      WHERE end_date IS NOT NULL
+        AND account_id % 27 = 0
+        AND end_date + 30 <= DATE '2026-12-01'
+    ),
+    second_priced AS (
+      SELECT
+        subscription_id, account_id, plan, start_date, end_date,
+        (CASE plan WHEN 'basic' THEN 4900 WHEN 'pro' THEN 19900 ELSE 99900 END
+          + 100 * (abs(hashtext('mrr2' || account_id)::bigint) % 10))::bigint AS mrr_cents
+      FROM second_sub
+    ),
+    all_subs AS (
+      SELECT * FROM first_priced
+      UNION ALL
+      SELECT * FROM second_priced
+    )
+    SELECT subscription_id, account_id, plan, mrr_cents, start_date, end_date
+    FROM all_subs
+    WHERE NOT EXISTS (SELECT 1 FROM fin_src.subscriptions)
+  # Monthly invoice on each billing date strictly before the subscription end and on/before 2026-12-01.
+  - |
+    INSERT INTO fin_src.invoices (invoice_id, account_id, invoice_date, amount_cents)
+    SELECT
+      s.subscription_id::bigint * 100 + k + 1 AS invoice_id,
+      s.account_id,
+      (s.start_date + (k * INTERVAL '1 month'))::date AS invoice_date,
+      s.mrr_cents
+        + CASE WHEN abs(hashtext('over' || s.subscription_id || '-' || k)::bigint) % 20 = 0 THEN 2500 ELSE 0 END
+        AS amount_cents
+    FROM fin_src.subscriptions s
+    CROSS JOIN generate_series(0, 35) AS k
+    WHERE (s.start_date + (k * INTERVAL '1 month'))::date <= DATE '2026-12-01'
+      AND (s.end_date IS NULL OR (s.start_date + (k * INTERVAL '1 month'))::date < s.end_date)
+      AND NOT EXISTS (SELECT 1 FROM fin_src.invoices)
+  # 97 percent of invoices are paid 0 to 19 days after the invoice date (if not after 2026-12-01).
+  - |
+    INSERT INTO fin_src.payments (payment_id, invoice_id, paid_at, amount_cents)
+    SELECT
+      i.invoice_id,
+      i.invoice_id,
+      i.invoice_date + (abs(hashtext('pay' || i.invoice_id)::bigint) % 20)::int,
+      i.amount_cents
+    FROM fin_src.invoices i
+    WHERE abs(hashtext('unpaid' || i.invoice_id)::bigint) % 100 >= 3
+      AND i.invoice_date + (abs(hashtext('pay' || i.invoice_id)::bigint) % 20)::int <= DATE '2026-12-01'
+      AND NOT EXISTS (SELECT 1 FROM fin_src.payments)
+  # 4 percent of invoices are refunded, half in full and half for 50 percent.
+  - |
+    INSERT INTO fin_src.refunds (refund_id, invoice_id, refund_date, amount_cents)
+    SELECT
+      i.invoice_id,
+      i.invoice_id,
+      i.invoice_date + 5 + (abs(hashtext('refd' || i.invoice_id)::bigint) % 25)::int,
+      CASE WHEN abs(hashtext('refamt' || i.invoice_id)::bigint) % 2 = 0
+           THEN i.amount_cents ELSE i.amount_cents / 2 END
+    FROM fin_src.invoices i
+    WHERE abs(hashtext('ref' || i.invoice_id)::bigint) % 100 < 4
+      AND i.invoice_date + 5 + (abs(hashtext('refd' || i.invoice_id)::bigint) % 25)::int <= DATE '2026-12-01'
+      AND NOT EXISTS (SELECT 1 FROM fin_src.refunds)
+
+users:
+  - username: akshaychametmdcio
+    type: OWNER
+
+notification_targets:
+  - type: console
+    notify_on: [apply_end, apply_failure]
+
+deployment:
+  repo:
+    url: https://github.com/Akshayram11/overlap-data-products.git
+    base_dir: overlap-data-products/finance-revenue
+  compute: ai-compute
+  run_as_user: akshaychametmdcio
