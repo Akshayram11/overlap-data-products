@@ -207,6 +207,7 @@ notification_targets:
     notify_on: [apply_end, apply_failure]
 
 deployment:
+  engine: postgres
   repo:
     url: https://github.com/Akshayram11/overlap-data-products.git
     base_dir: overlap-data-products/finance-revenue

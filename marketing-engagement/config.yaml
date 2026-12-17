@@ -231,6 +231,7 @@ before_all:
       AND NOT EXISTS (SELECT 1 FROM mkt_src.campaign_touches);
 
 deployment:
+  engine: postgres
   repo:
     url: https://github.com/Akshayram11/overlap-data-products.git
     base_dir: overlap-data-products/marketing-engagement

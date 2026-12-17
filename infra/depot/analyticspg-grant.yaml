@@ -1,0 +1,19 @@
+name: analyticspg-use-akshay
+version: v2alpha
+type: grant
+tenant: ai
+description: akshaychametmdcio may use the analyticspg depot in ai
+grant:
+  policy_use_case_id: use-any-depots
+  subjects:
+    - users:id:akshaychametmdcio
+  values:
+    depot-access:
+      - depot: analyticspg
+    depot-access-with-purpose:
+      - depot: analyticspg
+        purpose: '**'
+  collection: ai
+  requester: akshaychametmdcio
+  notes: Allow running the three synthetic data products on the analyticspg depot.
+  approve: true
